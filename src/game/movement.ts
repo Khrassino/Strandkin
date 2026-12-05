@@ -44,6 +44,14 @@ export function resolveModeDef(
   return mode === 'idle' ? null : catalog.modes[mode];
 }
 
+export function isMovementModeEnabled(
+  mode: MovementModeId,
+  catalog: MovementCatalog
+): boolean {
+  if (mode === 'idle') return true;
+  return catalog.modes[mode].enabled !== false;
+}
+
 /**
  * `v × max(minMultiplier, 1 − fullLoadPenalty × c/cmax)` with c/cmax being the
  * normalized 0..1 carry-load ratio.
@@ -76,11 +84,12 @@ export interface MovementModeSelectionInput {
   intenseRequested: boolean;
   squeezing: boolean;
   exhausted: boolean;
+  intenseEnabled?: boolean;
 }
 
 /**
- * Shift requests a light run, Shift+Space an intense run. Squeezing and
- * exhaustion always force a walk, regardless of held keys.
+ * Shift requests a light run, Shift+Space an intense run (when enabled).
+ * Squeezing and exhaustion always force a walk, regardless of held keys.
  */
 export function selectMovementMode(
   input: MovementModeSelectionInput
@@ -89,7 +98,9 @@ export function selectMovementMode(
   if (!input.runRequested || input.squeezing || input.exhausted) {
     return 'walk';
   }
-  return input.intenseRequested ? 'intenseRun' : 'lightRun';
+  return input.intenseRequested && input.intenseEnabled !== false
+    ? 'intenseRun'
+    : 'lightRun';
 }
 
 export interface StaminaStepInput {

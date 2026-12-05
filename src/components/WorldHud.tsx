@@ -58,9 +58,13 @@ export function WorldHud({
     0,
     Math.min(1, worldPosition.stamina / Math.max(1, maxStamina))
   );
+  const intenseEnabled = registry.movement.modes.intenseRun.enabled !== false;
+  const activeMovementMode =
+    worldPosition.movementMode === 'intenseRun' && !intenseEnabled
+      ? 'lightRun'
+      : worldPosition.movementMode;
   const isRunning =
-    worldPosition.movementMode === 'lightRun' ||
-    worldPosition.movementMode === 'intenseRun';
+    activeMovementMode === 'lightRun' || activeMovementMode === 'intenseRun';
   const showStaminaBar =
     !paused &&
     (isRunning ||
@@ -270,7 +274,7 @@ export function WorldHud({
                 {t.movementLabel}
               </span>
               <span data-testid="hud-movement-mode" className="text-[#D6D2C9]">
-                {t.movementModes[worldPosition.movementMode]}
+                {t.movementModes[activeMovementMode]}
                 {worldPosition.exhausted ? ` · ${t.exhaustedLabel}` : ''}
               </span>
             </div>

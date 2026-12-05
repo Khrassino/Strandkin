@@ -30,12 +30,20 @@ npm ci
 
 - **WASD** — mover
 - **Shift** — corrida leve
-- **Shift + Espaço** — corrida intensa
+- **Shift + Espaço** — corrida intensa *(desativada no momento via `"enabled": false` em `data/movement.json`; sem efeito no jogo, HUD ou F3)*
 - **Mouse** — mirar a cabeça
 - **F3** — painel de depuração (densidade, mapa de caminhos, camadas, carga, movimento)
 - **Esc** — menu, salvamento em slots e troca de antecedente
 
 O vigor (stamina) só aparece no HUD quando está abaixo do máximo ou enquanto o personagem corre. Ao chegar a zero, o personagem fica **esgotado**: continua andando, mas só volta a correr quando o vigor chega a 25.
+
+### Velocidades de movimento (`data/movement.json`)
+
+| Modo | Valores de teste de jogabilidade | px/s | Custo de vigor | Referência realista |
+| --- | --- | --- | --- | --- |
+| Caminhada (`walk`) | 6,5 km/h | 72,2 | 0 | 4 km/h |
+| Corrida leve (`lightRun`) | 10 km/h | 111,1 | 1,0/s (100 s) | 6,5 km/h |
+| Corrida intensa (`intenseRun`) | Desativada (`"enabled": false`) | — | 3,5/s *(inativo)* | 10 km/h |
 
 ## Estrutura de pastas
 
@@ -87,7 +95,7 @@ Nunca coloque números de balanceamento diretamente na lógica: leia do catálog
 
 ## Testes e CI
 
-`npm test` cobre validação de conteúdo, criação de personagem, salvamento, terreno procedural, vegetação, passagens estreitas e o sistema de movimento/vigor (velocidades exatas, 100 m em 90 s, dreno/regeneração, esgotamento, terreno, carga e independência de framerate).
+`npm test` cobre validação de conteúdo, criação de personagem, salvamento, terreno procedural, vegetação, passagens estreitas e o sistema de movimento/vigor (72,2 e 111,1 px/s, 100 m andando em 55,4 s, 100 de resistência em 100 s de corrida, `intenseRun` desativado ignorado, dreno/regeneração, esgotamento, terreno, carga e independência de framerate).
 
 O workflow `.github/workflows/ci.yml` roda em todo push e pull request:
 

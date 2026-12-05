@@ -39,7 +39,7 @@ O preview de personagem no criador usa zoom de **0,8× / 1,0× / 1,2×** apenas 
 | **Copa** | Parte visual da árvore; nunca bloqueia. |
 | **Passagem** | Espaço livre entre dois troncos. |
 | **Squeeze** | Passagem estreita (0,6–0,9 m) que reduz a velocidade e força o corpo de lado. |
-| **Marcha (gait)** | `idle`, `walk`, `lightRun` ou `intenseRun`. |
+| **Marcha (gait)** | `idle`, `walk`, `lightRun` (e `intenseRun`, atualmente desativada via `"enabled": false`). |
 | **Vigor (stamina)** | Recurso 0–100 que limita corridas. |
 | **Esgotado** | Estado em que o vigor chegou a 0; impede correr até o vigor voltar a 25. |
 | **Carga** | Razão 0–1 de peso carregado; ainda sem inventário, controlada no F3. |
@@ -49,12 +49,14 @@ O preview de personagem no criador usa zoom de **0,8× / 1,0× / 1,2×** apenas 
 
 Todos os valores vêm de `data/movement.json`. A conversão é `px/s = (km/h ÷ 3,6) × 40`, ou seja, **1 km/h = 11,11 px/s**.
 
-| Modo | Tecla | Velocidade | px/s | 100 m | Custo de vigor | Duração com vigor cheio |
-| --- | --- | --- | --- | --- | --- | --- |
-| Parado (`idle`) | — | 0 | 0 | — | 0 | — |
-| Caminhada (`walk`) | WASD | 4 km/h | 44,4 | 90 s | 0 | — |
-| Corrida leve (`lightRun`) | Shift | 6,5 km/h | 72,2 | ≈55,4 s | 0,8/s | 125 s |
-| Corrida intensa (`intenseRun`) | Shift + Espaço | 10 km/h | 111,1 | 36 s | 3,5/s | ≈28,6 s |
+Os valores ativos abaixo são **valores de teste de jogabilidade**. A coluna **Referência realista** preserva as velocidades realistas de consulta (`4 / 6,5 / 10 km/h`). Enquanto `intenseRun` estiver com `"enabled": false`, `Shift + Espaço` não tem efeito extra e nem o HUD nem o painel F3 exibem esse modo.
+
+| Modo | Tecla | Valores de teste de jogabilidade | px/s | 100 m | Custo de vigor | Duração com vigor cheio | Referência realista |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Parado (`idle`) | — | 0 | 0 | — | 0 | — | 0 km/h |
+| Caminhada (`walk`) | WASD | 6,5 km/h | 72,2 | 55,4 s | 0 | — | 4 km/h |
+| Corrida leve (`lightRun`) | Shift | 10 km/h | 111,1 | 36 s | 1,0/s | 100 s | 6,5 km/h |
+| Corrida intensa (`intenseRun`) | Shift + Espaço *(desativada)* | Desativada (`"enabled": false`) | — | — | 3,5/s *(inativo)* | — | 10 km/h |
 
 Regras:
 

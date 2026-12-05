@@ -1873,6 +1873,7 @@ export type MovementModeId = 'idle' | 'walk' | 'lightRun' | 'intenseRun';
 export type LocomotionModeId = Exclude<MovementModeId, 'idle'>;
 
 export interface MovementModeDef {
+  enabled?: boolean;
   speedKmh: number;
   staminaCostPerSecond: number;
 }
@@ -2421,7 +2422,15 @@ function parseMovementMode(
   raw: unknown
 ): MovementModeDef {
   const obj = assertObject(file, field, raw);
+  if (obj.enabled !== undefined && typeof obj.enabled !== 'boolean') {
+    throw new ContentValidationError(
+      file,
+      `${field}.enabled`,
+      'Movement mode enabled flag must be a boolean.'
+    );
+  }
   return {
+    ...(obj.enabled !== undefined ? { enabled: obj.enabled } : {}),
     speedKmh: assertPositiveNumber(file, `${field}.speedKmh`, obj.speedKmh),
     staminaCostPerSecond: assertNonNegativeNumber(
       file,

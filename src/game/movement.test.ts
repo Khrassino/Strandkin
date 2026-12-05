@@ -54,17 +54,18 @@ test('movement.json defines km/h to px/s scale and exact mode speeds', async () 
   assert.ok(Math.abs(kmhToPixelsPerSecond(1, 40) - 11.11) < 0.01);
 
   assert.ok(
-    Math.abs(resolveModeSpeedPxPerSecond('walk', movement) - 44.4) < 0.5
+    Math.abs(resolveModeSpeedPxPerSecond('walk', movement) - 72.2) < 0.1
   );
   assert.ok(
-    Math.abs(resolveModeSpeedPxPerSecond('lightRun', movement) - 72.2) < 0.5
+    Math.abs(resolveModeSpeedPxPerSecond('lightRun', movement) - 111.1) < 0.1
   );
   assert.ok(
-    Math.abs(resolveModeSpeedPxPerSecond('intenseRun', movement) - 111.1) < 0.5
+    Math.abs(resolveModeSpeedPxPerSecond('intenseRun', movement) - 111.1) < 0.1
   );
+  assert.equal(movement.modes.intenseRun.enabled, false);
 });
 
-test('walking 100 m takes 90 s ± 1 s at 4 km/h', async () => {
+test('walking 100 m takes 55.4 s ± 1 s at 6.5 km/h (72.2 px/s)', async () => {
   const { registry, zone } = await fixtures();
   const sim = new WorldSimulation(
     zone,
@@ -76,7 +77,7 @@ test('walking 100 m takes 90 s ± 1 s at 4 km/h', async () => {
   const startX = sim.getState().x;
   let elapsed = 0;
   let state = sim.getState();
-  while (state.x - startX < 4000 && elapsed < 120) {
+  while (state.x - startX < 4000 && elapsed < 90) {
     state = sim.step({
       moveX: 1,
       moveY: 0,
@@ -89,7 +90,7 @@ test('walking 100 m takes 90 s ± 1 s at 4 km/h', async () => {
 
   assert.ok(state.x - startX >= 4000);
   assert.ok(
-    Math.abs(elapsed - 90) <= 1,
+    Math.abs(elapsed - 55.4) <= 1,
     `100 m walk took ${elapsed.toFixed(2)} s`
   );
 });
@@ -97,21 +98,6 @@ test('walking 100 m takes 90 s ± 1 s at 4 km/h', async () => {
 test('running drains stamina and walking/idling regenerates it', async () => {
   const { registry, zone } = await fixtures();
   const config = simConfig(registry);
-
-  const intense = new WorldSimulation(zone, undefined, undefined, config);
-  for (let i = 0; i < 200; i++) {
-    intense.step({
-      moveX: 1,
-      moveY: 0,
-      aimWorldX: 5000,
-      aimWorldY: zone.spawn.y,
-      dt: 0.05,
-      run: true,
-      intense: true,
-    });
-  }
-  assert.ok(Math.abs(intense.getState().stamina - 65) < 0.05);
-  assert.equal(intense.getState().movementMode, 'intenseRun');
 
   const light = new WorldSimulation(zone, undefined, undefined, config);
   for (let i = 0; i < 200; i++) {
@@ -124,7 +110,8 @@ test('running drains stamina and walking/idling regenerates it', async () => {
       run: true,
     });
   }
-  assert.ok(Math.abs(light.getState().stamina - 92) < 0.05);
+  assert.ok(Math.abs(light.getState().stamina - 90) < 0.05);
+  assert.equal(light.getState().movementMode, 'lightRun');
 
   const walk = new WorldSimulation(zone, undefined, undefined, {
     ...config,
@@ -157,7 +144,7 @@ test('running drains stamina and walking/idling regenerates it', async () => {
   assert.ok(Math.abs(idle.getState().stamina - 70) < 0.05);
 });
 
-test('a full stamina bar empties in about 28.6 s of intense running', async () => {
+test('a full 100 stamina bar empties in 100 s of light running', async () => {
   const { registry, zone } = await fixtures();
   const sim = new WorldSimulation(
     zone,
@@ -173,30 +160,93 @@ test('a full stamina bar empties in about 28.6 s of intense running', async () =
     aimWorldY: 300,
     dt: 0.05,
     run: true,
-    intense: true,
   };
 
   let elapsed = 0;
-  for (let i = 0; i < 2000; i++) {
+  for (let i = 0; i < 3000; i++) {
     const state = sim.step(input);
     elapsed += input.dt;
     if (state.exhausted) break;
   }
 
   assert.ok(
-    Math.abs(elapsed - 28.57) <= 0.1,
-    `intense run lasted ${elapsed.toFixed(2)} s`
+    Math.abs(elapsed - 100) <= 0.1,
+    `light run lasted ${elapsed.toFixed(2)} s`
   );
   assert.equal(sim.getState().stamina, 0);
   assert.equal(sim.getState().exhausted, true);
   assert.equal(sim.step(input).movementMode, 'walk');
 });
 
+test('disabled intenseRun is ignored by selection and simulation', async () => {
+  const { registry, zone } = await fixtures();
+  assert.equal(registry.movement.modes.intenseRun.enabled, false);
+
+  assert.equal(
+    selectMovementMode({
+      moving: true,
+      runRequested: true,
+      intenseRequested: true,
+      intenseEnabled: false,
+      squeezing: false,
+      exhausted: false,
+    }),
+    'lightRun'
+  );
+  assert.equal(
+    selectMovementMode({
+      moving: true,
+      runRequested: false,
+      intenseRequested: true,
+      intenseEnabled: false,
+      squeezing: false,
+      exhausted: false,
+    }),
+    'walk'
+  );
+
+  const sim = new WorldSimulation(
+    zone,
+    { x: 300, y: 300, facingAngle: 0 },
+    undefined,
+    simConfig(registry)
+  );
+  const startX = sim.getState().x;
+  let state = sim.getState();
+  for (let i = 0; i < 200; i++) {
+    state = sim.step({
+      moveX: 1,
+      moveY: 0,
+      aimWorldX: 5000,
+      aimWorldY: 300,
+      dt: 0.05,
+      run: true,
+      intense: true,
+    });
+  }
+
+  assert.equal(state.movementMode, 'lightRun');
+  // 10 s at lightRun (111.11 px/s = 1111.1 px, 1.0/s -> 90 stamina), not intenseRun (3.5/s -> 65 stamina).
+  assert.ok(Math.abs(state.x - startX - 1111.11) < 1);
+  assert.ok(Math.abs(state.stamina - 90) < 0.05);
+
+  const walkOnly = sim.step({
+    moveX: 1,
+    moveY: 0,
+    aimWorldX: 5000,
+    aimWorldY: 300,
+    dt: 0.05,
+    run: false,
+    intense: true,
+  });
+  assert.equal(walkOnly.movementMode, 'walk');
+});
+
 test('exhaustion at 0 stamina forces a walk until the recovery threshold', async () => {
   const { registry, zone } = await fixtures();
   const sim = new WorldSimulation(zone, undefined, undefined, {
     ...simConfig(registry),
-    stamina: 10,
+    stamina: 5,
   });
 
   const runInput = {
@@ -206,7 +256,6 @@ test('exhaustion at 0 stamina forces a walk until the recovery threshold', async
     aimWorldY: zone.spawn.y,
     dt: 0.05,
     run: true,
-    intense: true,
   };
 
   for (let i = 0; i < 200; i++) {
@@ -222,7 +271,7 @@ test('exhaustion at 0 stamina forces a walk until the recovery threshold', async
   assert.equal(firstWalkStep.movementMode, 'walk');
   const exhaustedDistance = firstWalkStep.x - before;
   assert.ok(
-    exhaustedDistance < 44.5 * 0.05 * 1.05,
+    exhaustedDistance < 72.3 * 0.05 * 1.05,
     'exhausted player must move at walking speed'
   );
 
@@ -238,7 +287,7 @@ test('exhaustion at 0 stamina forces a walk until the recovery threshold', async
   assert.ok(state.stamina >= 25);
 
   state = sim.step(runInput);
-  assert.equal(state.movementMode, 'intenseRun');
+  assert.equal(state.movementMode, 'lightRun');
 });
 
 test('terrain, carry load, squeezing and traits scale movement as configured', async () => {
@@ -282,7 +331,7 @@ test('terrain, carry load, squeezing and traits scale movement as configured', a
     carryLoadRatio: 0,
     passageMultiplier: 0.5,
   });
-  assert.ok(Math.abs(squeezed - 22.2) < 0.5);
+  assert.ok(Math.abs(squeezed - 36.11) < 0.5);
 
   assert.equal(
     selectMovementMode({
@@ -338,7 +387,6 @@ test('stamina drain respects odds_stamina_drain and is framerate independent', a
         aimWorldY: 300,
         dt,
         run: true,
-        intense: true,
       });
     }
     return state;
@@ -346,7 +394,7 @@ test('stamina drain respects odds_stamina_drain and is framerate independent', a
 
   const fine = simulate(1 / 120);
   const coarse = simulate(1 / 30);
-  assert.ok(Math.abs(fine.stamina - 70.25) < 0.05);
+  assert.ok(Math.abs(fine.stamina - 91.5) < 0.05);
   assert.ok(Math.abs(fine.stamina - coarse.stamina) < 0.01);
   assert.ok(Math.abs(fine.x - coarse.x) < 0.1);
 });
@@ -397,6 +445,17 @@ test('movement and terrain speed validators report file and field', () => {
       err instanceof ContentValidationError &&
       err.file === 'data/terrain_speed.json' &&
       err.field === 'snowCoverThreshold'
+  );
+
+  const badEnabled = structuredClone(baseMovement) as Record<string, unknown>;
+  (badEnabled.modes as Record<string, Record<string, unknown>>).intenseRun.enabled =
+    'no';
+  assert.throws(
+    () => validateMovementCatalog(badEnabled, 'data/movement.json'),
+    (err: unknown) =>
+      err instanceof ContentValidationError &&
+      err.file === 'data/movement.json' &&
+      err.field === 'modes.intenseRun.enabled'
   );
 
   const step = stepStamina({

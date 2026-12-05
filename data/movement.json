@@ -10,14 +10,15 @@
   },
   "modes": {
     "walk": {
-      "speedKmh": 4,
+      "speedKmh": 6.5,
       "staminaCostPerSecond": 0
     },
     "lightRun": {
-      "speedKmh": 6.5,
-      "staminaCostPerSecond": 0.8
+      "speedKmh": 10,
+      "staminaCostPerSecond": 1.0
     },
     "intenseRun": {
+      "enabled": false,
       "speedKmh": 10,
       "staminaCostPerSecond": 3.5
     }

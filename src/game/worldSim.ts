@@ -11,6 +11,7 @@ import {
 import { GameEventBus, WorldInputEvent, WorldStateUpdatedEvent } from './events';
 import {
   clampUnit,
+  isMovementModeEnabled,
   resolveMovementSpeedPxPerSecond,
   resolveStaminaDrainMultiplier,
   resolveTerrainSpeedMultiplier,
@@ -278,6 +279,7 @@ export class WorldSimulation {
       moving,
       runRequested: input.run === true,
       intenseRequested: input.intense === true,
+      intenseEnabled: isMovementModeEnabled('intenseRun', this.movement),
       squeezing: prePassage?.squeezing ?? false,
       exhausted: this.state.exhausted,
     });
