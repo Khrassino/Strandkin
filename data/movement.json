@@ -1,0 +1,29 @@
+{
+  "scale": {
+    "pixelsPerMeter": 40
+  },
+  "stamina": {
+    "max": 100,
+    "exhaustedUntil": 25,
+    "idleRegenPerSecond": 5,
+    "walkRegenPerSecond": 2.5
+  },
+  "modes": {
+    "walk": {
+      "speedKmh": 4,
+      "staminaCostPerSecond": 0
+    },
+    "lightRun": {
+      "speedKmh": 6.5,
+      "staminaCostPerSecond": 0.8
+    },
+    "intenseRun": {
+      "speedKmh": 10,
+      "staminaCostPerSecond": 3.5
+    }
+  },
+  "carryLoad": {
+    "minSpeedMultiplier": 0.6,
+    "fullLoadSpeedPenalty": 0.4
+  }
+}

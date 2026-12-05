@@ -284,7 +284,6 @@ export interface ZoneDef {
     y: number;
     facingAngle: number;
   };
-  playerMoveSpeed: number;
   playerCollisionRadius: number;
   palette: {
     ground: string;
@@ -311,6 +310,8 @@ export interface ContentRegistry {
   vegetation: VegetationCatalog;
   collision: CollisionCatalog;
   terrainDensity: TerrainDensityCatalog;
+  movement: MovementCatalog;
+  terrainSpeed: TerrainSpeedCatalog;
 }
 
 export interface ContentValidationErrorPayload {
@@ -1435,18 +1436,6 @@ export function validateZonesCatalog(
       );
     }
 
-    const playerMoveSpeed = assertFiniteNumber(
-      file,
-      `zones[${idx}].playerMoveSpeed`,
-      obj.playerMoveSpeed
-    );
-    if (playerMoveSpeed <= 0) {
-      throw new ContentValidationError(
-        file,
-        `zones[${idx}].playerMoveSpeed`,
-        'Must be greater than 0.'
-      );
-    }
     const playerCollisionRadius = assertFiniteNumber(
       file,
       `zones[${idx}].playerCollisionRadius`,
@@ -1732,7 +1721,6 @@ export function validateZonesCatalog(
       height,
       defaultSeason,
       spawn: { x: spawnX, y: spawnY, facingAngle },
-      playerMoveSpeed,
       playerCollisionRadius,
       palette,
       obstacles,
@@ -1853,6 +1841,44 @@ export interface TerrainDensityCatalog {
     threshold: number;
     variationFrequency: number;
   };
+}
+
+export type MovementModeId = 'idle' | 'walk' | 'lightRun' | 'intenseRun';
+export type LocomotionModeId = Exclude<MovementModeId, 'idle'>;
+
+export interface MovementModeDef {
+  speedKmh: number;
+  staminaCostPerSecond: number;
+}
+
+export interface MovementCatalog {
+  scale: {
+    pixelsPerMeter: number;
+  };
+  stamina: {
+    max: number;
+    exhaustedUntil: number;
+    idleRegenPerSecond: number;
+    walkRegenPerSecond: number;
+  };
+  modes: {
+    walk: MovementModeDef;
+    lightRun: MovementModeDef;
+    intenseRun: MovementModeDef;
+  };
+  carryLoad: {
+    minSpeedMultiplier: number;
+    fullLoadSpeedPenalty: number;
+  };
+}
+
+export interface TerrainSpeedCatalog {
+  base: number;
+  moss: number;
+  soil: number;
+  litter: number;
+  snow: number;
+  snowCoverThreshold: number;
 }
 
 function assertPositiveNumber(
@@ -2330,3 +2356,169 @@ export function validateTerrainDensityCatalog(
     noise: { frequency, threshold, variationFrequency },
   };
 }
+
+/* ------------------------------------------------------------------------- */
+/* Movement and terrain speed catalogs                                       */
+/* ------------------------------------------------------------------------- */
+
+function assertUnitInterval(
+  file: string,
+  field: string,
+  value: unknown
+): number {
+  const parsed = assertFiniteNumber(file, field, value);
+  if (parsed < 0 || parsed > 1) {
+    throw new ContentValidationError(
+      file,
+      field,
+      'Value must be between 0 and 1.'
+    );
+  }
+  return parsed;
+}
+
+function assertNonNegativeNumber(
+  file: string,
+  field: string,
+  value: unknown
+): number {
+  const parsed = assertFiniteNumber(file, field, value);
+  if (parsed < 0) {
+    throw new ContentValidationError(file, field, 'Value must not be negative.');
+  }
+  return parsed;
+}
+
+function parseMovementMode(
+  file: string,
+  field: string,
+  raw: unknown
+): MovementModeDef {
+  const obj = assertObject(file, field, raw);
+  return {
+    speedKmh: assertPositiveNumber(file, `${field}.speedKmh`, obj.speedKmh),
+    staminaCostPerSecond: assertNonNegativeNumber(
+      file,
+      `${field}.staminaCostPerSecond`,
+      obj.staminaCostPerSecond
+    ),
+  };
+}
+
+export function validateMovementCatalog(
+  raw: unknown,
+  file = 'data/movement.json'
+): MovementCatalog {
+  const root = assertObject(file, '(root)', raw);
+
+  const scaleRaw = assertObject(file, 'scale', root.scale);
+  const pixelsPerMeter = assertPositiveNumber(
+    file,
+    'scale.pixelsPerMeter',
+    scaleRaw.pixelsPerMeter
+  );
+
+  const staminaRaw = assertObject(file, 'stamina', root.stamina);
+  const max = assertPositiveNumber(file, 'stamina.max', staminaRaw.max);
+  const exhaustedUntil = assertNonNegativeNumber(
+    file,
+    'stamina.exhaustedUntil',
+    staminaRaw.exhaustedUntil
+  );
+  if (exhaustedUntil > max) {
+    throw new ContentValidationError(
+      file,
+      'stamina.exhaustedUntil',
+      'Must be less than or equal to stamina.max.'
+    );
+  }
+  const idleRegenPerSecond = assertNonNegativeNumber(
+    file,
+    'stamina.idleRegenPerSecond',
+    staminaRaw.idleRegenPerSecond
+  );
+  const walkRegenPerSecond = assertNonNegativeNumber(
+    file,
+    'stamina.walkRegenPerSecond',
+    staminaRaw.walkRegenPerSecond
+  );
+
+  const modesRaw = assertObject(file, 'modes', root.modes);
+  const walk = parseMovementMode(file, 'modes.walk', modesRaw.walk);
+  const lightRun = parseMovementMode(
+    file,
+    'modes.lightRun',
+    modesRaw.lightRun
+  );
+  const intenseRun = parseMovementMode(
+    file,
+    'modes.intenseRun',
+    modesRaw.intenseRun
+  );
+
+  if (walk.staminaCostPerSecond !== 0) {
+    throw new ContentValidationError(
+      file,
+      'modes.walk.staminaCostPerSecond',
+      'Walking must not drain stamina.'
+    );
+  }
+  if (walk.speedKmh > lightRun.speedKmh) {
+    throw new ContentValidationError(
+      file,
+      'modes.lightRun.speedKmh',
+      'Light run must be at least as fast as walking.'
+    );
+  }
+  if (lightRun.speedKmh > intenseRun.speedKmh) {
+    throw new ContentValidationError(
+      file,
+      'modes.intenseRun.speedKmh',
+      'Intense run must be at least as fast as light run.'
+    );
+  }
+
+  const carryRaw = assertObject(file, 'carryLoad', root.carryLoad);
+  const minSpeedMultiplier = assertUnitInterval(
+    file,
+    'carryLoad.minSpeedMultiplier',
+    carryRaw.minSpeedMultiplier
+  );
+  const fullLoadSpeedPenalty = assertUnitInterval(
+    file,
+    'carryLoad.fullLoadSpeedPenalty',
+    carryRaw.fullLoadSpeedPenalty
+  );
+
+  return {
+    scale: { pixelsPerMeter },
+    stamina: {
+      max,
+      exhaustedUntil,
+      idleRegenPerSecond,
+      walkRegenPerSecond,
+    },
+    modes: { walk, lightRun, intenseRun },
+    carryLoad: { minSpeedMultiplier, fullLoadSpeedPenalty },
+  };
+}
+
+export function validateTerrainSpeedCatalog(
+  raw: unknown,
+  file = 'data/terrain_speed.json'
+): TerrainSpeedCatalog {
+  const root = assertObject(file, '(root)', raw);
+  const base = assertUnitInterval(file, 'base', root.base);
+  const moss = assertUnitInterval(file, 'moss', root.moss);
+  const soil = assertUnitInterval(file, 'soil', root.soil);
+  const litter = assertUnitInterval(file, 'litter', root.litter);
+  const snow = assertUnitInterval(file, 'snow', root.snow);
+  const snowCoverThreshold = assertUnitInterval(
+    file,
+    'snowCoverThreshold',
+    root.snowCoverThreshold
+  );
+
+  return { base, moss, soil, litter, snow, snowCoverThreshold };
+}
+

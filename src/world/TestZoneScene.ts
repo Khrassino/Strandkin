@@ -45,6 +45,8 @@ export class TestZoneScene extends Phaser.Scene {
     A: Phaser.Input.Keyboard.Key;
     S: Phaser.Input.Keyboard.Key;
     D: Phaser.Input.Keyboard.Key;
+    SHIFT: Phaser.Input.Keyboard.Key;
+    SPACE: Phaser.Input.Keyboard.Key;
   };
 
   private inputEnabled = true;
@@ -220,6 +222,8 @@ export class TestZoneScene extends Phaser.Scene {
         A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
         S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
         D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+        SHIFT: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
+        SPACE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
       };
     }
 
@@ -339,6 +343,8 @@ export class TestZoneScene extends Phaser.Scene {
         aimWorldX,
         aimWorldY,
         dt,
+        run: this.keys.SHIFT.isDown,
+        intense: this.keys.SHIFT.isDown && this.keys.SPACE.isDown,
       });
     }
 

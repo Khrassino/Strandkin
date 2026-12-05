@@ -2,11 +2,21 @@ import { normalizeAngle } from './characterBody';
 import {
   CollisionCatalog,
   ContentRegistry,
+  MovementCatalog,
+  TerrainSpeedCatalog,
   TreeSeasonId,
   ZoneDef,
   ZoneObstacleDef,
 } from './dataValidator';
 import { GameEventBus, WorldInputEvent, WorldStateUpdatedEvent } from './events';
+import {
+  clampUnit,
+  resolveMovementSpeedPxPerSecond,
+  resolveStaminaDrainMultiplier,
+  resolveTerrainSpeedMultiplier,
+  selectMovementMode,
+  stepStamina,
+} from './movement';
 import {
   GameRunSave,
   SaveSlotRecord,
@@ -25,6 +35,20 @@ export interface WorldPlayerState {
   squeezing: boolean;
   speedMultiplier: number;
   sidewaysAngle: number | null;
+  stamina: number;
+  movementMode: 'idle' | 'walk' | 'lightRun' | 'intenseRun';
+  exhausted: boolean;
+  carryLoadRatio: number;
+}
+
+export interface WorldSimulationConfig {
+  collision?: CollisionCatalog;
+  movement: MovementCatalog;
+  terrainSpeed: TerrainSpeedCatalog;
+  staminaDrainMultiplier?: number;
+  carryLoadRatio?: number;
+  season?: TreeSeasonId;
+  stamina?: number;
 }
 
 function resolveCircleVsRect(
@@ -154,16 +178,32 @@ export class WorldSimulation {
   private readonly zone: ZoneDef;
   private readonly terrain?: TerrainWorld;
   private readonly collision?: CollisionCatalog;
+  private readonly movement: MovementCatalog;
+  private readonly terrainSpeed: TerrainSpeedCatalog;
+  private readonly initialStamina: number;
+  private staminaDrainMultiplier: number;
+  private season: TreeSeasonId;
 
   constructor(
     zone: ZoneDef,
     initial?: Partial<WorldPlayerState>,
     terrain?: TerrainWorld,
-    collision?: CollisionCatalog
+    config?: WorldSimulationConfig
   ) {
     this.zone = zone;
     this.terrain = terrain;
-    this.collision = collision ?? terrain?.getCatalogs()?.collision;
+    const catalogs = config ?? terrain?.getCatalogs();
+    if (!catalogs?.movement || !catalogs.terrainSpeed) {
+      throw new Error(
+        'WorldSimulation requires movement and terrainSpeed catalogs.'
+      );
+    }
+    this.movement = catalogs.movement;
+    this.terrainSpeed = catalogs.terrainSpeed;
+    this.collision = config?.collision ?? terrain?.getCatalogs()?.collision;
+    this.staminaDrainMultiplier = config?.staminaDrainMultiplier ?? 1;
+    this.season = config?.season ?? zone.defaultSeason;
+    this.initialStamina = config?.stamina ?? this.movement.stamina.max;
     this.state = {
       zoneId: zone.id,
       x: initial?.x ?? zone.spawn.x,
@@ -173,11 +213,39 @@ export class WorldSimulation {
       squeezing: false,
       speedMultiplier: 1,
       sidewaysAngle: null,
+      stamina: this.initialStamina,
+      movementMode: 'idle',
+      exhausted: false,
+      carryLoadRatio: clampUnit(config?.carryLoadRatio ?? 0),
     };
   }
 
   getState(): WorldPlayerState {
     return { ...this.state };
+  }
+
+  setSeason(season: TreeSeasonId): void {
+    this.season = season;
+  }
+
+  setCarryLoadRatio(ratio: number): number {
+    const clamped = clampUnit(ratio);
+    this.state = { ...this.state, carryLoadRatio: clamped };
+    return clamped;
+  }
+
+  setStaminaDrainMultiplier(multiplier: number): void {
+    this.staminaDrainMultiplier = Math.max(0, multiplier);
+  }
+
+  /** Stamina is intentionally not persisted; a loaded run starts refreshed. */
+  resetStamina(): void {
+    this.state = {
+      ...this.state,
+      stamina: this.initialStamina,
+      exhausted: false,
+      movementMode: 'idle',
+    };
   }
 
   step(input: WorldInputEvent): WorldStateUpdatedEvent {
@@ -194,7 +262,8 @@ export class WorldSimulation {
 
     const bodyRadius = this.zone.playerCollisionRadius;
     const ppm =
-      this.terrain?.getCatalogs()?.vegetation.scale.pixelsPerMeter ?? 40;
+      this.terrain?.getCatalogs()?.vegetation.scale.pixelsPerMeter ??
+      this.movement.scale.pixelsPerMeter;
     const passageRadius = this.collision
       ? this.collision.player.passageRadiusM * ppm
       : bodyRadius;
@@ -203,12 +272,50 @@ export class WorldSimulation {
       this.state.y,
       this.state.facingAngle
     );
-    const speedMultiplier = prePassage?.speedMultiplier ?? 1;
+    const passageMultiplier = prePassage?.speedMultiplier ?? 1;
 
-    let nextX =
-      this.state.x + mx * this.zone.playerMoveSpeed * speedMultiplier * dt;
-    let nextY =
-      this.state.y + my * this.zone.playerMoveSpeed * speedMultiplier * dt;
+    const movementMode = selectMovementMode({
+      moving,
+      runRequested: input.run === true,
+      intenseRequested: input.intense === true,
+      squeezing: prePassage?.squeezing ?? false,
+      exhausted: this.state.exhausted,
+    });
+
+    const staminaStep = stepStamina({
+      stamina: this.state.stamina,
+      exhausted: this.state.exhausted,
+      mode: movementMode,
+      moving,
+      dt,
+      drainMultiplier: this.staminaDrainMultiplier,
+      catalog: this.movement,
+    });
+
+    const terrainMaterial = this.terrain?.getTerrainMaterialAt(
+      this.state.x,
+      this.state.y
+    );
+    const snowCover =
+      this.terrain?.getSnowCoverAt(this.state.x, this.state.y, this.season) ?? 0;
+    const terrainMultiplier = terrainMaterial
+      ? resolveTerrainSpeedMultiplier(
+          terrainMaterial,
+          snowCover,
+          this.terrainSpeed
+        )
+      : this.terrainSpeed.base;
+
+    const speed = resolveMovementSpeedPxPerSecond({
+      mode: movementMode,
+      catalog: this.movement,
+      terrainMultiplier,
+      carryLoadRatio: this.state.carryLoadRatio,
+      passageMultiplier,
+    });
+
+    let nextX = this.state.x + mx * speed * dt;
+    let nextY = this.state.y + my * speed * dt;
 
     const obstacles = this.terrain
       ? this.terrain.queryObstaclesNear(nextX, nextY, bodyRadius)
@@ -367,6 +474,10 @@ export class WorldSimulation {
       squeezing: activePassage?.squeezing ?? false,
       speedMultiplier: activePassage?.speedMultiplier ?? 1,
       sidewaysAngle: activePassage?.sidewaysAngle ?? null,
+      stamina: staminaStep.stamina,
+      movementMode,
+      exhausted: staminaStep.exhausted,
+      carryLoadRatio: this.state.carryLoadRatio,
     };
 
     return this.getState();
@@ -413,12 +524,21 @@ export function createWorldSystemsBridge(
     vegetation: registry.vegetation,
     collision: registry.collision,
     density: registry.terrainDensity,
+    movement: registry.movement,
+    terrainSpeed: registry.terrainSpeed,
+  });
+  const createSimConfig = (flags: Record<string, unknown>) => ({
+    collision: registry.collision,
+    movement: registry.movement,
+    terrainSpeed: registry.terrainSpeed,
+    staminaDrainMultiplier: resolveStaminaDrainMultiplier(flags),
+    season: initialSeason,
   });
   const sim = new WorldSimulation(
     zone,
     currentRunSave.world,
     terrain,
-    registry.collision
+    createSimConfig(currentRunSave.character.flags)
   );
 
   const unsubInput = bus.on('world:input', (input) => {
@@ -441,6 +561,12 @@ export function createWorldSystemsBridge(
       ...currentRunSave,
       world: { ...currentRunSave.world, season },
     };
+    sim.setSeason(season);
+  });
+
+  const unsubCarryLoad = bus.on('world:carryLoadChangeRequested', ({ ratio }) => {
+    sim.setCarryLoadRatio(ratio);
+    bus.emit('world:stateUpdated', sim.getState());
   });
 
   const unsubSave = bus.on('save:requested', ({ slotIndex }) => {
@@ -469,6 +595,9 @@ export function createWorldSystemsBridge(
       registry.traits
     );
     currentRunSave = updated;
+    sim.setStaminaDrainMultiplier(
+      resolveStaminaDrainMultiplier(updated.character.flags)
+    );
     bus.emit('preset:switched', {
       presetId: updated.character.presetId,
       flags: { ...updated.character.flags },
@@ -483,6 +612,7 @@ export function createWorldSystemsBridge(
     dispose: () => {
       unsubInput();
       unsubSeason();
+      unsubCarryLoad();
       unsubSave();
       unsubPresetSwitch();
     },

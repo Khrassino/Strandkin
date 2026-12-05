@@ -1,6 +1,0 @@
-{
-  "name": "Strandkin",
-  "description": "Jogo de sobrevivência hardcore realista em visão top-down.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

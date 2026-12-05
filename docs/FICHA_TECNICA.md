@@ -1,0 +1,137 @@
+# Strandkin — Ficha Técnica
+
+Documento de referência para escala, vocabulário, enquadramento, movimento e decisões de design já fechadas. Qualquer número de balanceamento citado aqui deve existir em `data/*.json`; a lógica em `src/game/` não guarda constantes de balanceamento.
+
+---
+
+## 1. Escala do mundo
+
+| Grandeza | Valor | Observação |
+| --- | --- | --- |
+| Escala base | **1 m = 40 px** | `data/vegetation.json` e `data/movement.json` |
+| Tile de terreno | **16 px = 0,4 m** | `zones[].generator.tileSize` |
+| Chunk procedural | **512 px = 12,8 m** | `zones[].generator.chunkSize` |
+| Tile de mundo (referência) | **32 m = 1.280 px** | `data/terrain_density.json` / `worldTileSizeM` |
+| Zona de testes | **12.288 × 12.288 px = 307,2 × 307,2 m** | `data/zones.json` |
+| Raio do corpo | **0,55 m = 22 px** | `data/collision.json` |
+| Raio de passagem | **0,30 m = 12 px** | `data/collision.json` |
+
+> A escala de 1 m = 40 px é compartilhada por vegetação, colisão, movimento e terreno. Alterar apenas um dos arquivos quebra a coerência; altere os dois juntos.
+
+## 2. Enquadramento de referência (1280×720)
+
+A câmera do mundo usa **zoom 1×** e não aplica escala dinâmica. Em uma janela de referência **1280×720**:
+
+- largura visível: `1280 / 40 = **32 m**`
+- altura visível: `720 / 40 = **18 m**`
+- a área visível equivale a **1 tile de mundo de 32 m** de largura
+- o centro da câmera segue o personagem com interpolação suave; o cursor mira a cabeça
+
+O preview de personagem no criador usa zoom de **0,8× / 1,0× / 1,2×** apenas para inspeção estética. Esses zooms não alteram a escala do mundo.
+
+## 3. Glossário
+
+| Termo | Significado |
+| --- | --- |
+| **Chunk** | Bloco procedural de 512 px (12,8 m) gerado e memorizado sob demanda. |
+| **Tile** | Célula de material do terreno, 16 px (0,4 m). |
+| **Tronco** | Círculo de colisão da árvore; apenas ele bloqueia. |
+| **Copa** | Parte visual da árvore; nunca bloqueia. |
+| **Passagem** | Espaço livre entre dois troncos. |
+| **Squeeze** | Passagem estreita (0,6–0,9 m) que reduz a velocidade e força o corpo de lado. |
+| **Marcha (gait)** | `idle`, `walk`, `lightRun` ou `intenseRun`. |
+| **Vigor (stamina)** | Recurso 0–100 que limita corridas. |
+| **Esgotado** | Estado em que o vigor chegou a 0; impede correr até o vigor voltar a 25. |
+| **Carga** | Razão 0–1 de peso carregado; ainda sem inventário, controlada no F3. |
+| **LOD** | Nível de detalhe visual por distância. |
+
+## 4. Modos de movimento
+
+Todos os valores vêm de `data/movement.json`. A conversão é `px/s = (km/h ÷ 3,6) × 40`, ou seja, **1 km/h = 11,11 px/s**.
+
+| Modo | Tecla | Velocidade | px/s | 100 m | Custo de vigor | Duração com vigor cheio |
+| --- | --- | --- | --- | --- | --- | --- |
+| Parado (`idle`) | — | 0 | 0 | — | 0 | — |
+| Caminhada (`walk`) | WASD | 4 km/h | 44,4 | 90 s | 0 | — |
+| Corrida leve (`lightRun`) | Shift | 6,5 km/h | 72,2 | ≈55,4 s | 0,8/s | 125 s |
+| Corrida intensa (`intenseRun`) | Shift + Espaço | 10 km/h | 111,1 | 36 s | 3,5/s | ≈28,6 s |
+
+Regras:
+
+- Andar **não gasta** vigor e **regenera 2,5/s**.
+- Parado regenera **5/s**.
+- Correr não regenera.
+- Ao chegar a **0**, o personagem fica **esgotado** e é forçado a andar.
+- O esgotamento termina quando o vigor volta a **25** (≈10 s andando ou ≈5 s parado).
+- Passagens estreitas (**squeeze**) forçam caminhada e multiplicam a velocidade por **0,5**.
+- O vigor não é salvo: ao carregar um save ele volta a **100**.
+
+## 5. Multiplicadores de velocidade
+
+A velocidade final é:
+
+```text
+v = v_modo × multiplicador_terreno × multiplicador_carga × multiplicador_passagem
+```
+
+### 5.1 Terreno (`data/terrain_speed.json`)
+
+| Material | Multiplicador |
+| --- | --- |
+| Base | 1,00 |
+| Musgo | 0,95 |
+| Terra | 0,90 |
+| Folhiço | 0,90 |
+| Neve | 0,75 |
+
+A neve é aplicada quando a cobertura efetiva (máscara do tile × cobertura da estação) atinge `snowCoverThreshold` (0,5). Fora disso, vale o material do tile.
+
+### 5.2 Carga (`data/movement.json`)
+
+```text
+multiplicador_carga = max(0,6; 1 − 0,4 × carga)
+```
+
+`carga` é normalizada em 0–1 (`carryLoadRatio`). Ainda não há inventário; o controle existe no painel **F3** para testes.
+
+### 5.3 Traços
+
+O traço com flag **`odds_stamina_drain`** multiplica apenas o **custo** de vigor:
+
+| Traço | Flag |
+| --- | --- |
+| Resistente | 0,85 |
+| Frágil | 1,20 |
+
+Sem a flag, o multiplicador é 1.
+
+## 6. Decisões de design fechadas
+
+1. **Escala fixa em 1 m = 40 px.** Não há zoom de câmera no mundo.
+2. **Apenas troncos colidem.** Copas e arbustos são atravessáveis.
+3. **Passagens de 0,6–0,9 m** permitem squeeze a 0,5× e nunca permitem correr.
+4. **Passagens abaixo de 0,6 m** são bloqueadas por cápsula; a geração nunca cria vãos entre 0 e 0,6 m.
+5. **Andar é livre de custo.** O vigor só limita corridas.
+6. **Corrida leve e intensa usam Shift e Shift+Espaço**, respectivamente.
+7. **Esgotamento em 0** só termina em 25; não há histerese adicional.
+8. **O vigor não é persistido.** Saves antigos continuam válidos e carregam com vigor cheio.
+9. **Nenhum número de balanceamento no código.** Alterar `movement.json` ou `terrain_speed.json` muda o comportamento sem recompilar lógica.
+10. **Conteúdo autoral e props de teste são preservados** ao editar JSON; novos arquivos seguem o padrão `file` + `field` nos erros de validação.
+
+## 7. Como alterar o balanceamento
+
+1. Edite `data/movement.json` (modos, vigor, carga) ou `data/terrain_speed.json` (materiais e neve).
+2. Rode `npm run lint && npm test`.
+3. Abra o jogo e confirme no F3: modo atual, vigor, carga e velocidade.
+4. Se o JSON ficar inválido, a tela de erro mostra o arquivo e o campo exatos.
+
+## 8. Arquivos relacionados
+
+- `data/movement.json`
+- `data/terrain_speed.json`
+- `src/game/movement.ts`
+- `src/game/worldSim.ts`
+- `src/game/terrain/terrainWorld.ts`
+- `src/world/TestZoneScene.ts`
+- `src/components/WorldHud.tsx`
+- `src/game/movement.test.ts`

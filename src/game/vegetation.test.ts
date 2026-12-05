@@ -50,6 +50,8 @@ async function loadFixtures(): Promise<{
       vegetation: registry.vegetation,
       collision: registry.collision,
       density: registry.terrainDensity,
+      movement: registry.movement,
+      terrainSpeed: registry.terrainSpeed,
     },
   };
 }
@@ -395,7 +397,7 @@ test('changing trunk radius and lattice spacing in JSON changes generation and c
       terrain
     );
     let state = sim.getState();
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 200; i++) {
       state = sim.step({
         moveX: 1,
         moveY: 0,
@@ -493,7 +495,7 @@ test('diagonal movement slides smoothly around trunks and blocked pairs without 
     singleTerrain
   );
 
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 120; i++) {
     singleSim.step({
       moveX: 1,
       moveY: 0.5,
@@ -516,7 +518,7 @@ test('diagonal movement slides smoothly around trunks and blocked pairs without 
     { x: 165, y: 200, facingAngle: 0 },
     blockedTerrain
   );
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 120; i++) {
     const state = blockedSim.step({
       moveX: 1,
       moveY: 0.6,
@@ -594,7 +596,7 @@ test('water bodies and blocking props block player & pathmap while bushes and ca
     { x: 120, y: 200, facingAngle: 0 },
     terrain
   );
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 200; i++) {
     sim.step({
       moveX: 1,
       moveY: 0,
@@ -615,7 +617,7 @@ test('water bodies and blocking props block player & pathmap while bushes and ca
     { x: 120, y: 300, facingAngle: 0 },
     terrain
   );
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 200; i++) {
     boulderSim.step({
       moveX: 1,
       moveY: 0,

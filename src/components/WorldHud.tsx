@@ -53,6 +53,19 @@ export function WorldHud({
     registry.presets.presets[0];
 
   const quickTargetSlot = activeSlotIndex ?? 1;
+  const maxStamina = registry.movement.stamina.max;
+  const staminaRatio = Math.max(
+    0,
+    Math.min(1, worldPosition.stamina / Math.max(1, maxStamina))
+  );
+  const isRunning =
+    worldPosition.movementMode === 'lightRun' ||
+    worldPosition.movementMode === 'intenseRun';
+  const showStaminaBar =
+    !paused &&
+    (isRunning ||
+      worldPosition.exhausted ||
+      worldPosition.stamina < maxStamina - 0.01);
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-5">
@@ -184,6 +197,35 @@ export function WorldHud({
         </div>
       )}
 
+      {/* Subtle stamina bar: only appears while running, exhausted or below max. */}
+      {showStaminaBar && (
+        <div
+          data-testid="hud-stamina"
+          className="pointer-events-none fixed bottom-6 left-1/2 z-20 w-[220px] -translate-x-1/2"
+        >
+          <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.18em] text-[#8E9196]">
+            <span>
+              {worldPosition.exhausted ? t.exhaustedLabel : t.staminaLabel}
+            </span>
+            <span className="font-mono-tabular">
+              {Math.round(worldPosition.stamina)}/{Math.round(maxStamina)}
+            </span>
+          </div>
+          <div className="mt-1 h-[3px] w-full bg-white/10">
+            <div
+              className={`h-full transition-[width] duration-150 ${
+                worldPosition.exhausted
+                  ? 'bg-[#C85A46]'
+                  : isRunning
+                    ? 'bg-[#D6B36A]'
+                    : 'bg-[#8FB88A]'
+              }`}
+              style={{ width: `${staminaRatio * 100}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* F3 Debug Panel */}
       {debugVisible && worldStats && !paused && (
         <div
@@ -220,6 +262,46 @@ export function WorldHud({
           </div>
           <div className="text-[#6F7378]">
             {worldStats.season} · gen {worldStats.generatedChunks}
+          </div>
+
+          <div className="mt-2 border-t border-white/10 pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase tracking-[0.12em]">
+                {t.movementLabel}
+              </span>
+              <span data-testid="hud-movement-mode" className="text-[#D6D2C9]">
+                {t.movementModes[worldPosition.movementMode]}
+                {worldPosition.exhausted ? ` · ${t.exhaustedLabel}` : ''}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[#6F7378]">
+              <span>{t.staminaLabel}</span>
+              <span data-testid="hud-stamina-value" className="font-mono-tabular">
+                {worldPosition.stamina.toFixed(1)} / {maxStamina}
+              </span>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span className="uppercase tracking-[0.12em]">
+                {t.carryLoadLabel}
+              </span>
+              <span className="text-[#D6D2C9]">
+                {Math.round(worldPosition.carryLoadRatio * 100)}%
+              </span>
+            </div>
+            <input
+              data-testid="hud-carry-load-slider"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={worldPosition.carryLoadRatio}
+              onChange={(event) =>
+                bus.emit('world:carryLoadChangeRequested', {
+                  ratio: Number(event.target.value),
+                })
+              }
+              className="mt-1 w-full accent-[#C8BFA8]"
+            />
           </div>
 
           <div className="mt-2 border-t border-white/10 pt-2">

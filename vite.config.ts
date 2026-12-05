@@ -14,7 +14,7 @@ export default defineConfig(() => {
       {
         name: 'serve-and-copy-root-data',
         configureServer(server) {
-          const dataRoot = path.resolve(__dirname, 'data');
+          const dataRoot = path.resolve(import.meta.dirname, 'data');
           server.middlewares.use('/data', (req, res, next) => {
             const urlPath = (req.url || '/').split('?')[0];
             // path.normalize turns "/traits.json" into "\\traits.json" on
@@ -45,13 +45,13 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
-          const srcData = path.resolve(__dirname, 'data');
+          const srcData = path.resolve(import.meta.dirname, 'data');
           const distData = path.resolve(distDir, 'data');
           if (fs.existsSync(distDir) && fs.existsSync(srcData)) {
             fs.cpSync(srcData, distData, {recursive: true, force: true});
@@ -61,7 +61,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

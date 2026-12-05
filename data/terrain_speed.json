@@ -1,0 +1,8 @@
+{
+  "base": 1.0,
+  "moss": 0.95,
+  "soil": 0.9,
+  "litter": 0.9,
+  "snow": 0.75,
+  "snowCoverThreshold": 0.5
+}

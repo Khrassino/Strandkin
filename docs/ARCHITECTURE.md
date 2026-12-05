@@ -39,7 +39,11 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `data/presets.json`
   - Os 6 presets de identidade (`entusiasta`, `jornalista`, `militar`, `engenheiro`, `pesquisador`, `cacador`), cada um com história detalhada (`story`), objetivo inicial (`objective`), `flags` base e `extraConfig` (configurações extras específicas de cada identidade com `originLabel`, `summary` e `options[]` com flags próprias).
 - `data/zones.json`
-  - Definição das zonas jogáveis (iniciando com `test_zone`, 12288 × 12288): dimensões do mundo, ponto de nascimento (`spawn`), paleta visual de terreno, obstáculos/marcos de colisão, árvores autorais (`trees[]` com variante de conífera, `trunkRadius`, `canopyRadius`, `seed` e `rotation`) e objetos decorativos de solo (`props[]` extraídos da folha de sprites em `/assets/aistudio/Sprites_cef24b53.png`). O bloco opcional `generator` define seed determinística, tamanho de chunk/tile, raio de clareira, densidade de árvores/props por chunk e paletas de solo por estação — todo o conteúdo procedural nasce fora de `authoredRadius`, preservando a clareira inicial autoral.
+  - Definição das zonas jogáveis (iniciando com `test_zone`, 12288 × 12288): dimensões do mundo, ponto de nascimento (`spawn`), paleta visual de terreno, obstáculos/marcos de colisão, árvores autorais (`trees[]` com variante de conífera, `trunkRadius`, `canopyRadius`, `seed` e `rotation`) e objetos decorativos de solo (`props[]` extraídos da folha de sprites em `/assets/aistudio/Sprites_cef24b53.png`). O bloco opcional `generator` define seed determinística, tamanho de chunk/tile, raio de clareira, densidade de árvores/props por chunk e paletas de solo por estação — todo o conteúdo procedural nasce fora de `authoredRadius`, preservando a clareira inicial autoral. A velocidade do jogador não mora mais aqui: vem de `movement.json`.
+- `data/movement.json`
+  - Fonte única dos modos de deslocamento e vigor: escala (`pixelsPerMeter`), vigor máximo, limiar de esgotamento, regeneração parado/andando, velocidades em km/h e custo por segundo de cada modo, além dos parâmetros de carga (`minSpeedMultiplier`, `fullLoadSpeedPenalty`).
+- `data/terrain_speed.json`
+  - Multiplicadores de velocidade por material de solo (`base`, `moss`, `soil`, `litter`), multiplicador de neve e limiar de cobertura (`snowCoverThreshold`).
 - `src/data/difficulties.ts` & `src/data/rules.ts`
   - Definições existentes de presets de dificuldade (`normal`, `punitivo`, `severo`) e regras adicionais (`Morte`, `Itens ao morrer`, `Salvamento`).
 
@@ -47,7 +51,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `src/game/events.ts`
   - `GameEventBus` tipado (`on`, `off`, `emit`, `clear`) e instância compartilhada `gameEventBus` com catálogo completo de eventos da aplicação.
 - `src/game/dataValidator.ts`
-  - Parser e validador de esquema puro para `data/appearance.json`, `data/traits.json`, `data/presets.json` e `data/zones.json`. Emite/lança `ContentValidationError` (`{ file, field, message }`).
+  - Parser e validador de esquema puro para `data/appearance.json`, `data/traits.json`, `data/presets.json`, `data/zones.json`, `data/vegetation.json`, `data/collision.json`, `data/terrain_density.json`, `data/movement.json` e `data/terrain_speed.json`. Emite/lança `ContentValidationError` (`{ file, field, message }`).
 - `src/game/contentLoader.ts`
   - Busca `/data/*.json` na inicialização (`loadAndValidateContent` e `bootstrapContentWithEvents`), executa validação e publica `content:loaded` ou `content:error`.
 - `src/game/characterBody.ts`
@@ -61,7 +65,9 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `src/game/propSprites.ts`
   - Catálogo de recortes verificados de `/assets/aistudio/Sprites_cef24b53.png` (troncos caídos, tocos, pedras com musgo, cogumelos, samambaias, tufos de grama e folhas), remoção pura de fundo branco por flood-fill a partir das bordas (`stripWhiteBackgroundFromRgba`) e resolução sazonal (`resolveSeasonalPropSpriteId`). Arbustos procedurais são gerados por código via `vegetationGenerator`.
 - `src/game/worldSim.ts`
-  - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona, obstáculos, props bloqueantes (`data/collision.json`), corpos d'água e exclusivamente o `trunkRadius` das árvores (permitindo andar sob copas largas e através de arbustos), passagem com redução de `0,5×` e estado `squeezing` ("andar de lado") entre `0,6 m` e `0,9 m`, e cálculo do ângulo da cabeça em direção ao cursor. Consultas de colisão passam pelo broadphase espacial de `TerrainWorld`.
+  - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona, obstáculos, props bloqueantes (`data/collision.json`), corpos d'água e exclusivamente o `trunkRadius` das árvores (permitindo andar sob copas largas e através de arbustos), passagem com redução de `0,5×` e estado `squeezing` ("andar de lado") entre `0,6 m` e `0,9 m`, e cálculo do ângulo da cabeça em direção ao cursor. Consultas de colisão passam pelo broadphase espacial de `TerrainWorld`. Também aplica modos de marcha e vigor vindos de `movement.json`, multiplicadores de terreno, carga e o traço `odds_stamina_drain`.
+- `src/game/movement.ts`
+  - Lógica pura de deslocamento: conversão km/h → px/s, seleção de marcha (`idle`, `walk`, `lightRun`, `intenseRun`), dreno/regeneração de vigor, esgotamento, multiplicadores de carga, terreno e passagem. Nenhum número de balanceamento é fixado aqui.
 - `src/game/terrain/` & `src/game/vegetation/` — geração procedural pura (sem Phaser)
   - `rng.ts`: hash determinístico (`hash32`) e `mulberry32`, sem estado global.
   - `noise.ts`: value noise 2D e FBM com interpolação smoothstep.
@@ -77,7 +83,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 
 ### 2.3 Camada de Mundo Phaser 4 (`src/world/`)
 - `src/world/TestZoneScene.ts`
-  - Cena `Phaser.Scene` que monta o jogador, a câmera com follow suave, rotaciona o torso de lado durante `squeezing` em passagens de `0,6–0,9 m`, lê WASD + ponteiro, publica `world:input` e aplica `world:stateUpdated`/`world:seasonChangeRequested`/`world:densityChangeRequested`/`world:pathMapToggleRequested`/`world:debugVisibilityChangeRequested`. O terreno e a vegetação são delegados ao `TerrainChunkRenderer`; a cena também publica `world:statsUpdated` a cada 500 ms para o painel `F3`.
+  - Cena `Phaser.Scene` que monta o jogador, a câmera com follow suave, rotaciona o torso de lado durante `squeezing` em passagens de `0,6–0,9 m`, lê WASD + Shift/Espaço + ponteiro, publica `world:input` (com `run`/`intense`) e aplica `world:stateUpdated`/`world:seasonChangeRequested`/`world:densityChangeRequested`/`world:pathMapToggleRequested`/`world:debugVisibilityChangeRequested`. O terreno e a vegetação são delegados ao `TerrainChunkRenderer`; a cena também publica `world:statsUpdated` a cada 500 ms para o painel `F3`.
 - `src/world/TerrainChunkRenderer.ts`
   - Streaming de chunks ao redor da câmera com frustum culling por objeto/chunk, grade métrica de `4 m` (`160 px`), renderização de corpos d'água (`water.bodies`), arbustos sem sprite de tronco (em profundidade baixa) e copas/troncos/sombras detalhados em todas as distâncias (sem substituição por círculos LOD verdes), além de filtragem de visibilidade por camada (`trees`, `bushes`, `rocks`, `grass`, `logs`) tanto para sprites de meia altura quanto para decalques assados no solo. Cada chunk assa solo, grade, água, obstáculos, borda e decalques em uma única textura por estação.
 - `src/world/TreeTextureFactory.ts`
@@ -112,14 +118,15 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 | `content:error` | `contentLoader` | `App` | `{ file: string; field: string; message: string }` |
 | `character:updated` | `App` | Ouvintes futuros | `{ profile: CharacterProfile }` |
 | `world:enterRequested` | `App` | Ouvintes futuros | `{ runSave: GameRunSave; activeSlotIndex: number \| null }` |
-| `world:input` | `TestZoneScene` | `createWorldSystemsBridge` | `{ moveX: number; moveY: number; aimWorldX: number; aimWorldY: number; dt: number }` |
-| `world:stateUpdated` | `createWorldSystemsBridge` | `TestZoneScene`, `WorldViewport` | `{ zoneId: string; x: number; y: number; facingAngle: number; moving: boolean; squeezing: boolean; speedMultiplier: number; sidewaysAngle: number \| null }` |
+| `world:input` | `TestZoneScene` | `createWorldSystemsBridge` | `{ moveX: number; moveY: number; aimWorldX: number; aimWorldY: number; dt: number; run?: boolean; intense?: boolean }` |
+| `world:stateUpdated` | `createWorldSystemsBridge` | `TestZoneScene`, `WorldViewport` | `{ zoneId: string; x: number; y: number; facingAngle: number; moving: boolean; squeezing: boolean; speedMultiplier: number; sidewaysAngle: number \| null; stamina: number; movementMode: 'idle' \| 'walk' \| 'lightRun' \| 'intenseRun'; exhausted: boolean; carryLoadRatio: number }` |
 | `world:statsUpdated` | `TestZoneScene` | `WorldViewport` | `{ zoneId, fps, frameMs, drawCalls, chunksLoaded, totalChunks, groundTextures, treeSprites, propSprites, visibleTrees, visibleBushes, visibleProps, visibleObjects, lodTrees, bakeQueue, lastBakeMs, generatedChunks, season, densityMultiplier, maxDensityMultiplier, pathMapVisible, reachablePercent, debugVisibility }` |
 | `world:seasonChangeRequested` | `WorldHud` | `TestZoneScene` | `{ season: 'spring' \| 'summer' \| 'autumn' \| 'winter' \| 'winter_snow' }` |
 | `world:seasonChanged` | `TestZoneScene` | `WorldViewport` | `{ season: 'spring' \| 'summer' \| 'autumn' \| 'winter' \| 'winter_snow' }` |
 | `world:densityChangeRequested` | `WorldHud` | `TestZoneScene` | `{ multiplier: number }` |
 | `world:pathMapToggleRequested` | `WorldHud` | `TestZoneScene` | `{ visible: boolean }` |
 | `world:debugVisibilityChangeRequested` | `WorldHud` | `TestZoneScene` | `{ visibility: Partial<DebugLayerVisibility> }` |
+| `world:carryLoadChangeRequested` | `WorldHud` | `createWorldSystemsBridge` | `{ ratio: number }` |
 | `save:requested` | `WorldHud` | `createWorldSystemsBridge` | `{ slotIndex: number }` |
 | `save:completed` | `createWorldSystemsBridge` | `WorldViewport`, `App` | `{ slotIndex: number; slots: SaveSlotRecord[]; updatedAtIso: string; runSave: GameRunSave }` |
 | `preset:switchRequested` | `WorldHud` | `createWorldSystemsBridge` | `{ presetId: string }` |
@@ -248,7 +255,6 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
       "height": 12288,
       "defaultSeason": "summer",
       "spawn": { "x": 6144, "y": 6144, "facingAngle": 1.57079632679 },
-      "playerMoveSpeed": 210,
       "playerCollisionRadius": 22,
       "palette": { "ground": "#151719", "groundAccent": "#1C2022", "grid": "#202427", "border": "#3A3F45" },
       "obstacles": [
@@ -280,7 +286,40 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 }
 ```
 
-### 4.5 Formato do Save (`GameRunSave` dentro de `SaveSlotRecord`)
+### 4.5 `/data/movement.json`
+```json
+{
+  "scale": { "pixelsPerMeter": 40 },
+  "stamina": {
+    "max": 100,
+    "exhaustedUntil": 25,
+    "idleRegenPerSecond": 5,
+    "walkRegenPerSecond": 2.5
+  },
+  "modes": {
+    "walk": { "speedKmh": 4, "staminaCostPerSecond": 0 },
+    "lightRun": { "speedKmh": 6.5, "staminaCostPerSecond": 0.8 },
+    "intenseRun": { "speedKmh": 10, "staminaCostPerSecond": 3.5 }
+  },
+  "carryLoad": { "minSpeedMultiplier": 0.6, "fullLoadSpeedPenalty": 0.4 }
+}
+```
+A velocidade em px/s é `(speedKmh / 3.6) × pixelsPerMeter` (1 km/h = 11,11 px/s). O traço `odds_stamina_drain` multiplica apenas `staminaCostPerSecond`.
+
+### 4.6 `/data/terrain_speed.json`
+```json
+{
+  "base": 1.0,
+  "moss": 0.95,
+  "soil": 0.9,
+  "litter": 0.9,
+  "snow": 0.75,
+  "snowCoverThreshold": 0.5
+}
+```
+A neve substitui o multiplicador do material quando `máscara de neve × cobertura da estação >= snowCoverThreshold`.
+
+### 4.7 Formato do Save (`GameRunSave` dentro de `SaveSlotRecord`)
 Cada slot em `strandkin_saves_v1` mantém compatibilidade retroativa no cabeçalho (`slotIndex`, `occupied`, `survivorName`, `difficulty`, `daysSurvived`, `updatedAtIso`) e inclui `runData: GameRunSave | null`:
 - `version`: `2`
 - `difficulty`: `'normal' | 'punitivo' | 'severo'`
@@ -289,7 +328,9 @@ Cada slot em `strandkin_saves_v1` mantém compatibilidade retroativa no cabeçal
 - `world`: `{ zoneId, x, y, facingAngle, season? }` (a estação é opcional; saves antigos caem no `defaultSeason` da zona)
 - `daysSurvived`: `number`
 
-### 4.6 Orçamento de Performance da Zona Expandida
+O vigor não faz parte do save: ao carregar, o personagem volta ao máximo definido em `movement.json`.
+
+### 4.8 Orçamento de Performance da Zona Expandida
 - 12288 × 12288 px = 576 chunks de 512 px. A geração completa leva ~480 ms em Node (≈0,8 ms/chunk); chunks são gerados sob demanda e memorizados.
 - Apenas chunks visíveis (câmera + 1 chunk de margem) mantêm sprites vivos; sair do alcance destrói o chunk e sua textura de solo.
 - Solo, grade, obstáculos, borda e decalques: **1 textura por chunk por estação**. O mapa de materiais é assado a 1 pixel/tile e ampliado com bilinear (com 1 tile de margem dos vizinhos, evitando costura entre chunks); detalhes de material e grão são desenhados por cima. Troca de estação: retexturização imediata de árvores/props + rebake do solo em fila de 1 chunk/frame (~6–10 ms por chunk).
