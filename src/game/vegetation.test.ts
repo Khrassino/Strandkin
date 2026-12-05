@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_FILE_PATHS, loadAndValidateContent } from './contentLoader';
-import type {
-  ContentRegistry,
-  ZoneDef,
-  ZoneTreeDef,
+import {
+  TREE_SNOW_COVERS,
+  type ContentRegistry,
+  type TreeSnowCover,
+  type ZoneDef,
+  type ZoneTreeDef,
 } from './dataValidator';
 import {
   DEFAULT_DEBUG_LAYER_VISIBILITY,
@@ -18,6 +20,7 @@ import {
   type PropDebugCategory,
 } from './propSprites';
 import { TerrainWorld, type TerrainCatalogs } from './terrain/terrainWorld';
+import { resolveTreeSnowCover } from './treeRenderer';
 import { WorldSimulation } from './worldSim';
 
 const fsTextFetcher = async (relPath: string): Promise<string> => {
@@ -737,4 +740,56 @@ test('generated trees favor large canopies around/above 1 grid square (160 px) w
     giants >= 0.06 && giants <= 0.2,
     `expected 6%-20% towering giant trees (280-320 px), got ${(giants * 100).toFixed(1)}%`
   );
+});
+
+test('winter_snow trees include partial, heavy, almost_full, and full snow coverage variations', async () => {
+  const { zone, catalogs } = await loadFixtures();
+  const terrain = new TerrainWorld(zone, catalogs);
+
+  const authoredCovers = new Set<TreeSnowCover>();
+  for (const tree of zone.trees) {
+    if (tree.snowCover) {
+      authoredCovers.add(tree.snowCover);
+    }
+  }
+  for (const cover of TREE_SNOW_COVERS) {
+    assert.ok(
+      authoredCovers.has(cover),
+      `authored clearing trees should showcase snowCover=${cover}`
+    );
+  }
+
+  const counts: Record<TreeSnowCover, number> = {
+    partial: 0,
+    heavy: 0,
+    almost_full: 0,
+    full: 0,
+  };
+  let total = 0;
+
+  for (let cy = 8; cy < 15; cy++) {
+    for (let cx = 8; cx < 15; cx++) {
+      const chunk = terrain.getChunk(cx, cy);
+      if (!chunk) continue;
+      for (const tree of chunk.trees) {
+        if (!isGenerated(tree) || tree.kind !== 'tree') continue;
+        const cover = resolveTreeSnowCover(tree.seed, tree.snowCover);
+        counts[cover]++;
+        total++;
+      }
+    }
+  }
+
+  assert.ok(total > 200, 'need large enough forest sample');
+  for (const cover of TREE_SNOW_COVERS) {
+    assert.ok(counts[cover] > 20, `expected numerous ${cover} trees in forest`);
+  }
+
+  const heavyBlanketedRatio = (counts.almost_full + counts.full) / total;
+  assert.ok(
+    heavyBlanketedRatio >= 0.4 && heavyBlanketedRatio <= 0.62,
+    `expected 40%-62% almost_full/full snow trees, got ${(heavyBlanketedRatio * 100).toFixed(1)}%`
+  );
+  assert.equal(resolveTreeSnowCover(12345, 'full'), 'full');
+  assert.equal(resolveTreeSnowCover(12345, 'almost_full'), 'almost_full');
 });

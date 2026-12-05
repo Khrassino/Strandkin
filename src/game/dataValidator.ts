@@ -211,6 +211,15 @@ export type TreeSeasonId =
   | 'winter'
   | 'winter_snow';
 
+export type TreeSnowCover = 'partial' | 'heavy' | 'almost_full' | 'full';
+
+export const TREE_SNOW_COVERS: readonly TreeSnowCover[] = [
+  'partial',
+  'heavy',
+  'almost_full',
+  'full',
+];
+
 export interface ZoneTreeDef {
   id: string;
   variant: TreeVariantId;
@@ -227,6 +236,7 @@ export interface ZoneTreeDef {
   seed: number;
   rotation: number;
   winterBare: boolean;
+  snowCover?: TreeSnowCover;
   kind?: 'tree' | 'bush';
   blocksMovement?: boolean;
   /** 0..1 threshold used to nest density multipliers without regenerating. */
@@ -1590,6 +1600,21 @@ export function validateZonesCatalog(
       }
       const winterBare = tObj.winterBare === true;
 
+      let snowCover: TreeSnowCover | undefined;
+      if (tObj.snowCover !== undefined) {
+        if (
+          typeof tObj.snowCover !== 'string' ||
+          !TREE_SNOW_COVERS.includes(tObj.snowCover as TreeSnowCover)
+        ) {
+          throw new ContentValidationError(
+            file,
+            `${tField}.snowCover`,
+            `Unsupported tree snowCover "${String(tObj.snowCover)}".`
+          );
+        }
+        snowCover = tObj.snowCover as TreeSnowCover;
+      }
+
       const kindRaw = tObj.kind;
       const kind = kindRaw === undefined ? 'tree' : kindRaw;
       if (kind !== 'tree' && kind !== 'bush') {
@@ -1615,6 +1640,7 @@ export function validateZonesCatalog(
         seed,
         rotation,
         winterBare,
+        ...(snowCover ? { snowCover } : {}),
         kind,
         blocksMovement,
         ...(exception ? { exception: true } : {}),
