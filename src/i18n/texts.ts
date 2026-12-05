@@ -247,6 +247,16 @@ export interface LocaleTexts {
     returnToMenu: string;
     densityLabel: string;
     pathMapLabel: string;
+    movementLabel: string;
+    staminaLabel: string;
+    exhaustedLabel: string;
+    carryLoadLabel: string;
+    movementModes: {
+      idle: string;
+      walk: string;
+      lightRun: string;
+      intenseRun: string;
+    };
     layers: {
       label: string;
       trees: string;
@@ -613,6 +623,16 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       returnToMenu: 'Voltar ao Menu',
       densityLabel: 'Densidade',
       pathMapLabel: 'Mapa de caminhos',
+      movementLabel: 'Movimento',
+      staminaLabel: 'Vigor',
+      exhaustedLabel: 'Esgotado',
+      carryLoadLabel: 'Carga',
+      movementModes: {
+        idle: 'Parado',
+        walk: 'Caminhada',
+        lightRun: 'Corrida leve',
+        intenseRun: 'Corrida intensa',
+      },
       layers: {
         label: 'Camadas',
         trees: 'Árvores',
@@ -977,6 +997,16 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       returnToMenu: 'Return to Menu',
       densityLabel: 'Density',
       pathMapLabel: 'Path map',
+      movementLabel: 'Movement',
+      staminaLabel: 'Stamina',
+      exhaustedLabel: 'Exhausted',
+      carryLoadLabel: 'Load',
+      movementModes: {
+        idle: 'Idle',
+        walk: 'Walk',
+        lightRun: 'Light run',
+        intenseRun: 'Intense run',
+      },
       layers: {
         label: 'Layers',
         trees: 'Trees',

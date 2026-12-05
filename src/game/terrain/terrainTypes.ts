@@ -15,6 +15,15 @@ export const TERRAIN_MATERIAL = {
   LITTER: 3 as TerrainMaterialId,
 };
 
+export type TerrainMaterialName = 'base' | 'moss' | 'soil' | 'litter';
+
+export const TERRAIN_MATERIAL_NAMES: Record<TerrainMaterialId, TerrainMaterialName> = {
+  0: 'base',
+  1: 'moss',
+  2: 'soil',
+  3: 'litter',
+};
+
 export interface TerrainChunk {
   cx: number;
   cy: number;

@@ -1,6 +1,7 @@
 import {
   ContentRegistry,
   ContentValidationErrorPayload,
+  MovementModeId,
   PresetFlagValue,
   TreeSeasonId,
 } from './dataValidator';
@@ -13,6 +14,10 @@ export interface WorldInputEvent {
   aimWorldX: number;
   aimWorldY: number;
   dt: number;
+  /** Shift: light run. */
+  run?: boolean;
+  /** Shift + Space: intense run. */
+  intense?: boolean;
 }
 
 export interface WorldStateUpdatedEvent {
@@ -24,6 +29,10 @@ export interface WorldStateUpdatedEvent {
   squeezing: boolean;
   speedMultiplier: number;
   sidewaysAngle: number | null;
+  stamina: number;
+  movementMode: MovementModeId;
+  exhausted: boolean;
+  carryLoadRatio: number;
 }
 
 export interface DebugLayerVisibility {
@@ -81,6 +90,7 @@ export interface GameEventMap {
   'world:densityChangeRequested': { multiplier: number };
   'world:pathMapToggleRequested': { visible: boolean };
   'world:debugVisibilityChangeRequested': { visibility: Partial<DebugLayerVisibility> };
+  'world:carryLoadChangeRequested': { ratio: number };
   'save:requested': { slotIndex: number };
   'save:completed': {
     slotIndex: number;

@@ -1,7 +1,9 @@
 import { normalizeAngle } from '../characterBody';
 import type {
   CollisionCatalog,
+  MovementCatalog,
   TerrainDensityCatalog,
+  TerrainSpeedCatalog,
   TreeSeasonId,
   VegetationCatalog,
   WaterBodyDef,
@@ -18,6 +20,7 @@ import type {
   TerrainSeasonProfile,
   TerrainStats,
 } from './terrainTypes';
+import { TERRAIN_MATERIAL_NAMES, type TerrainMaterialName } from './terrainTypes';
 import { computePathMap, type PathMapResult } from '../vegetation/pathMap';
 import { generateVegetationForChunk } from '../vegetation/vegetationGenerator';
 
@@ -35,6 +38,8 @@ export interface TerrainCatalogs {
   vegetation: VegetationCatalog;
   collision: CollisionCatalog;
   density: TerrainDensityCatalog;
+  movement: MovementCatalog;
+  terrainSpeed: TerrainSpeedCatalog;
 }
 
 export interface VegetationPassageState {
@@ -297,6 +302,51 @@ export class TerrainWorld {
       Math.floor(x / this.chunkSize),
       Math.floor(y / this.chunkSize)
     );
+  }
+
+  /** Samples the per-tile ground material under a world position. */
+  getTerrainMaterialAt(x: number, y: number): TerrainMaterialName | null {
+    const chunk = this.getChunkAt(x, y);
+    if (!chunk) return null;
+    const tx = Math.max(
+      0,
+      Math.min(
+        chunk.tilesPerSide - 1,
+        Math.floor((x - chunk.originX) / chunk.tileSize)
+      )
+    );
+    const ty = Math.max(
+      0,
+      Math.min(
+        chunk.tilesPerSide - 1,
+        Math.floor((y - chunk.originY) / chunk.tileSize)
+      )
+    );
+    return TERRAIN_MATERIAL_NAMES[
+      chunk.materials[ty * chunk.tilesPerSide + tx] as 0 | 1 | 2 | 3
+    ];
+  }
+
+  /** Effective snow coverage (0..1) after applying the season snow cover. */
+  getSnowCoverAt(x: number, y: number, season: TreeSeasonId): number {
+    const chunk = this.getChunkAt(x, y);
+    if (!chunk) return 0;
+    const tx = Math.max(
+      0,
+      Math.min(
+        chunk.tilesPerSide - 1,
+        Math.floor((x - chunk.originX) / chunk.tileSize)
+      )
+    );
+    const ty = Math.max(
+      0,
+      Math.min(
+        chunk.tilesPerSide - 1,
+        Math.floor((y - chunk.originY) / chunk.tileSize)
+      )
+    );
+    const tileSnow = chunk.snowMask[ty * chunk.tilesPerSide + tx] / 255;
+    return tileSnow * this.getSeasonProfile(season).snowCover;
   }
 
   /** Returns candidate trees whose collision trunk can reach the query circle. */

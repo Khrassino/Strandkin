@@ -48,6 +48,10 @@ export function WorldViewport({
     squeezing: false,
     speedMultiplier: 1,
     sidewaysAngle: null,
+    stamina: registry.movement.stamina.max,
+    movementMode: 'idle',
+    exhausted: false,
+    carryLoadRatio: 0,
   });
   const [worldStats, setWorldStats] = useState<WorldStatsUpdatedEvent | null>(null);
   const initialZone =
@@ -134,10 +138,12 @@ export function WorldViewport({
 
   return (
     <div
+      className="relative h-screen w-screen overflow-hidden bg-[#070809]"
       data-testid="world-viewport"
       data-squeezing={worldPosition.squeezing ? 'true' : 'false'}
       data-speed-multiplier={String(worldPosition.speedMultiplier)}
-      className="relative h-screen w-screen overflow-hidden bg-[#070809]"
+      data-movement-mode={worldPosition.movementMode}
+      data-stamina={worldPosition.stamina.toFixed(1)}
     >
       <div
         ref={containerRef}

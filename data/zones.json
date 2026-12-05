@@ -15,7 +15,6 @@
         "y": 6144,
         "facingAngle": 1.5707963267948966
       },
-      "playerMoveSpeed": 215,
       "playerCollisionRadius": 22,
       "palette": {
         "ground": "#131517",

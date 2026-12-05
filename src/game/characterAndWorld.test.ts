@@ -48,7 +48,7 @@ const fsTextFetcher = async (relPath: string): Promise<string> => {
   return fs.readFile(fullPath, 'utf-8');
 };
 
-test('loads and validates all 4 JSON content files from data/', async () => {
+test('loads and validates all JSON content files from data/', async () => {
   const registry = await loadAndValidateContent(fsTextFetcher);
 
   // Appearance checks
@@ -122,6 +122,18 @@ test('loads and validates all 4 JSON content files from data/', async () => {
     assert.ok(PROP_SPRITE_CROPS[prop.sprite]);
     assert.ok(prop.scale > 0);
   }
+
+  // Movement and terrain speed catalogs
+  assert.equal(registry.movement.scale.pixelsPerMeter, 40);
+  assert.equal(registry.movement.stamina.max, 100);
+  assert.equal(registry.movement.modes.walk.speedKmh, 4);
+  assert.equal(registry.movement.modes.lightRun.speedKmh, 6.5);
+  assert.equal(registry.movement.modes.intenseRun.speedKmh, 10);
+  assert.equal(registry.terrainSpeed.base, 1);
+  assert.equal(registry.terrainSpeed.moss, 0.95);
+  assert.equal(registry.terrainSpeed.soil, 0.9);
+  assert.equal(registry.terrainSpeed.litter, 0.9);
+  assert.equal(registry.terrainSpeed.snow, 0.75);
 });
 
 test('invalid JSON syntax and invalid fields report exact file and field names', async () => {
@@ -438,7 +450,10 @@ test('pure world simulation handles WASD, collisions, head aiming, and EventBus 
   const registry = await loadAndValidateContent(fsTextFetcher);
   const zone = registry.zones.zones[0];
 
-  const sim = new WorldSimulation(zone);
+  const sim = new WorldSimulation(zone, undefined, undefined, {
+    movement: registry.movement,
+    terrainSpeed: registry.terrainSpeed,
+  });
   const start = sim.getState();
 
   const stepped = sim.step({
@@ -497,11 +512,19 @@ test('large pine trees collide strictly with trunkRadius so player walks under w
   assert.equal(largeTree.canopyRadius, 94);
 
   // Start directly west of the large tree, just outside its canopy edge
-  const sim = new WorldSimulation(zone, {
-    x: largeTree.x - largeTree.canopyRadius - 25,
-    y: largeTree.y,
-    facingAngle: 0,
-  });
+  const sim = new WorldSimulation(
+    zone,
+    {
+      x: largeTree.x - largeTree.canopyRadius - 25,
+      y: largeTree.y,
+      facingAngle: 0,
+    },
+    undefined,
+    {
+      movement: registry.movement,
+      terrainSpeed: registry.terrainSpeed,
+    }
+  );
 
   // Walk east right into the tree for 2 seconds
   let latest = sim.getState();

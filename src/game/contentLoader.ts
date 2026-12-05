@@ -5,8 +5,10 @@ import {
   parseJsonSafe,
   validateAppearanceCatalog,
   validateCollisionCatalog,
+  validateMovementCatalog,
   validatePresetsCatalog,
   validateTerrainDensityCatalog,
+  validateTerrainSpeedCatalog,
   validateTraitsCatalog,
   validateVegetationCatalog,
   validateZonesCatalog,
@@ -21,6 +23,8 @@ export const DATA_FILE_PATHS = {
   vegetation: 'data/vegetation.json',
   collision: 'data/collision.json',
   terrainDensity: 'data/terrain_density.json',
+  movement: 'data/movement.json',
+  terrainSpeed: 'data/terrain_speed.json',
 } as const;
 
 export type TextFetcher = (path: string) => Promise<string>;
@@ -53,6 +57,8 @@ export async function loadAndValidateContent(
     vegetationRaw,
     collisionRaw,
     terrainDensityRaw,
+    movementRaw,
+    terrainSpeedRaw,
   ] = await Promise.all([
     loadSingle(DATA_FILE_PATHS.appearance),
     loadSingle(DATA_FILE_PATHS.traits),
@@ -61,6 +67,8 @@ export async function loadAndValidateContent(
     loadSingle(DATA_FILE_PATHS.vegetation),
     loadSingle(DATA_FILE_PATHS.collision),
     loadSingle(DATA_FILE_PATHS.terrainDensity),
+    loadSingle(DATA_FILE_PATHS.movement),
+    loadSingle(DATA_FILE_PATHS.terrainSpeed),
   ]);
 
   const appearance = validateAppearanceCatalog(appearanceRaw, DATA_FILE_PATHS.appearance);
@@ -76,6 +84,14 @@ export async function loadAndValidateContent(
     terrainDensityRaw,
     DATA_FILE_PATHS.terrainDensity
   );
+  const movement = validateMovementCatalog(
+    movementRaw,
+    DATA_FILE_PATHS.movement
+  );
+  const terrainSpeed = validateTerrainSpeedCatalog(
+    terrainSpeedRaw,
+    DATA_FILE_PATHS.terrainSpeed
+  );
 
   return {
     appearance,
@@ -85,6 +101,8 @@ export async function loadAndValidateContent(
     vegetation,
     collision,
     terrainDensity,
+    movement,
+    terrainSpeed,
   };
 }
 

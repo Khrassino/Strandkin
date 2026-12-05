@@ -23,6 +23,14 @@ async function loadTestZone() {
   return zone;
 }
 
+async function loadSimConfig() {
+  const registry = await loadAndValidateContent(fsTextFetcher);
+  return {
+    movement: registry.movement,
+    terrainSpeed: registry.terrainSpeed,
+  };
+}
+
 test('zone generator validates chunk/tile geometry and every season palette', async () => {
   const raw = JSON.parse(await fsTextFetcher(DATA_FILE_PATHS.zones));
 
@@ -190,7 +198,12 @@ test('spatial hash deduplicates objects that span multiple cells', () => {
 test('spawn point is clear of colliders and stays put without input', async () => {
   const zone = await loadTestZone();
   const terrain = new TerrainWorld(zone);
-  const sim = new WorldSimulation(zone, undefined, terrain);
+  const sim = new WorldSimulation(
+    zone,
+    undefined,
+    terrain,
+    await loadSimConfig()
+  );
   const start = sim.getState();
 
   let latest = start;
@@ -250,7 +263,8 @@ test('simulation collides with generated trees through the terrain broadphase', 
       y: target!.y,
       facingAngle: 0,
     },
-    terrain
+    terrain,
+    await loadSimConfig()
   );
 
   let latest = sim.getState();
