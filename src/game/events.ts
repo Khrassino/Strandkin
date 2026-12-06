@@ -1,6 +1,7 @@
 import {
   ContentRegistry,
   ContentValidationErrorPayload,
+  LocalizedText,
   MovementModeId,
   PresetFlagValue,
   TreeSeasonId,
@@ -75,6 +76,16 @@ export interface WorldStatsUpdatedEvent {
   pathMapVisible: boolean;
   reachablePercent: number;
   debugVisibility: DebugLayerVisibility;
+  /** Fixed-map debug info (absent on the procedural test zone). */
+  mapId?: string;
+  mapBlockX?: number;
+  mapBlockY?: number;
+  mapMetersX?: number;
+  mapMetersY?: number;
+  terrainId?: number;
+  terrainName?: LocalizedText;
+  densityRaw?: number;
+  insideZone?: boolean;
 }
 
 export interface GameEventMap {

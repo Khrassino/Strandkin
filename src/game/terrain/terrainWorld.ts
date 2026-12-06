@@ -13,6 +13,10 @@ import type {
   ZoneTreeDef,
 } from '../dataValidator';
 import { generateChunk } from './chunkGenerator';
+import {
+  generateFixedMapChunk,
+  populateFixedMapVegetation,
+} from './fixedMapChunkGenerator';
 import { chunkKey } from './rng';
 import { SpatialHash } from './spatialHash';
 import type {
@@ -23,6 +27,22 @@ import type {
 import { TERRAIN_MATERIAL_NAMES, type TerrainMaterialName } from './terrainTypes';
 import { computePathMap, type PathMapResult } from '../vegetation/pathMap';
 import { generateVegetationForChunk } from '../vegetation/vegetationGenerator';
+import type {
+  CampElementDef,
+  FallenLogDef,
+  FixedMapData,
+  LuggageDef,
+  RavineBridgeDef,
+  TerrainMapEntry,
+  VehiclePartDef,
+} from '../mapValidator';
+import {
+  getTerrainEntry,
+  isFixedMapWalkable,
+  sampleDensity,
+  sampleTerrainId,
+  sampleZona,
+} from '../mapLoader';
 
 const DEFAULT_CHUNK_SIZE = 512;
 
@@ -40,7 +60,37 @@ export interface TerrainCatalogs {
   density: TerrainDensityCatalog;
   movement: MovementCatalog;
   terrainSpeed: TerrainSpeedCatalog;
+  /** Present for authored fixed maps; absent for the procedural test zone. */
+  fixedMap?: FixedMapData;
 }
+
+export interface FixedMapInfo {
+  mapId: string;
+  blockX: number;
+  blockY: number;
+  metersX: number;
+  metersY: number;
+  terrainId: number;
+  terrainName: TerrainMapEntry['name'];
+  densityRaw: number;
+  insideZone: boolean;
+}
+
+export interface FixedMapChunkDecor {
+  logs: FallenLogDef[];
+  bridges: RavineBridgeDef[];
+  vehicleParts: VehiclePartDef[];
+  luggage: LuggageDef[];
+  camp: CampElementDef[];
+}
+
+const EMPTY_DECOR: FixedMapChunkDecor = {
+  logs: [],
+  bridges: [],
+  vehicleParts: [],
+  luggage: [],
+  camp: [],
+};
 
 export interface VegetationPassageState {
   speedMultiplier: number;
@@ -102,11 +152,19 @@ export class TerrainWorld {
   private readonly maxObstacleRadius: number;
   private readonly totalChunksX: number;
   private readonly totalChunksY: number;
+  private readonly fixedMap?: FixedMapData;
+  private readonly fixedLogsByChunk = new Map<string, FallenLogDef[]>();
+  private readonly fixedBridgesByChunk = new Map<string, RavineBridgeDef[]>();
+  private readonly fixedPartsByChunk = new Map<string, VehiclePartDef[]>();
+  private readonly fixedLuggageByChunk = new Map<string, LuggageDef[]>();
+  private readonly fixedCampByChunk = new Map<string, CampElementDef[]>();
+  private readonly fixedLogHash = new SpatialHash<FallenLogDef>(256);
   private densityMultiplier: number;
 
   constructor(zone: ZoneDef, catalogs?: TerrainCatalogs) {
     this.zone = zone;
     this.catalogs = catalogs;
+    this.fixedMap = catalogs?.fixedMap;
     this.hasGenerator = Boolean(zone.generator);
     this.seed = zone.generator?.seed ?? 0;
     this.chunkSize = zone.generator?.chunkSize ?? DEFAULT_CHUNK_SIZE;
@@ -166,6 +224,138 @@ export class TerrainWorld {
         });
       }
     }
+
+    if (this.fixedMap) {
+      this.indexFixedMapDecor(this.fixedMap);
+    }
+  }
+
+  private insertDecorIntoChunks<T>(
+    target: Map<string, T[]>,
+    item: T,
+    x: number,
+    y: number,
+    radius: number
+  ): void {
+    const minCx = Math.floor((x - radius) / this.chunkSize);
+    const maxCx = Math.floor((x + radius) / this.chunkSize);
+    const minCy = Math.floor((y - radius) / this.chunkSize);
+    const maxCy = Math.floor((y + radius) / this.chunkSize);
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        this.pushToBucket(target, chunkKey(cx, cy), item);
+      }
+    }
+  }
+
+  private indexFixedMapDecor(map: FixedMapData): void {
+    for (const log of map.logs) {
+      const radius = log.lengthPx / 2 + log.radiusPx;
+      this.insertDecorIntoChunks(this.fixedLogsByChunk, log, log.x, log.y, radius);
+      this.fixedLogHash.insert(log.x, log.y, radius, log);
+    }
+    for (const ravine of map.ravinas) {
+      for (const bridge of ravine.bridges) {
+        this.insertDecorIntoChunks(
+          this.fixedBridgesByChunk,
+          bridge,
+          bridge.x,
+          bridge.y,
+          bridge.lengthPx / 2
+        );
+      }
+    }
+    for (const part of map.vehicleParts) {
+      this.insertDecorIntoChunks(this.fixedPartsByChunk, part, part.x, part.y, 340);
+    }
+    for (const bag of map.luggage) {
+      this.insertDecorIntoChunks(this.fixedLuggageByChunk, bag, bag.x, bag.y, 64);
+    }
+    for (const element of map.camp) {
+      this.insertDecorIntoChunks(this.fixedCampByChunk, element, element.x, element.y, 220);
+    }
+  }
+
+  hasFixedMap(): boolean {
+    return Boolean(this.fixedMap);
+  }
+
+  getFixedMap(): FixedMapData | undefined {
+    return this.fixedMap;
+  }
+
+  getFixedChunkDecor(cx: number, cy: number): FixedMapChunkDecor {
+    if (!this.fixedMap) return EMPTY_DECOR;
+    const key = chunkKey(cx, cy);
+    return {
+      logs: this.fixedLogsByChunk.get(key) ?? [],
+      bridges: this.fixedBridgesByChunk.get(key) ?? [],
+      vehicleParts: this.fixedPartsByChunk.get(key) ?? [],
+      luggage: this.fixedLuggageByChunk.get(key) ?? [],
+      camp: this.fixedCampByChunk.get(key) ?? [],
+    };
+  }
+
+  getFixedMapInfoAt(x: number, y: number): FixedMapInfo | null {
+    const map = this.fixedMap;
+    if (!map) return null;
+    if (x < 0 || y < 0 || x >= map.widthPx || y >= map.heightPx) return null;
+    const blockX = Math.floor(x / map.blockSizePx);
+    const blockY = Math.floor(y / map.blockSizePx);
+    const terrainId = sampleTerrainId(map, x, y) ?? 0;
+    const entry = getTerrainEntry(map, terrainId);
+    return {
+      mapId: map.id,
+      blockX,
+      blockY,
+      metersX: x / 40,
+      metersY: y / 40,
+      terrainId,
+      terrainName: entry?.name ?? { 'pt-BR': '—', en: '—' },
+      densityRaw: sampleDensity(map, x, y) ?? 0,
+      insideZone: sampleZona(map, x, y) === 1,
+    };
+  }
+
+  getFixedSpeedMultiplierAt(x: number, y: number): number | null {
+    const map = this.fixedMap;
+    if (!map) return null;
+    const terrainId = sampleTerrainId(map, x, y);
+    if (terrainId === null) return null;
+    return getTerrainEntry(map, terrainId)?.speedMultiplier ?? null;
+  }
+
+  /**
+   * Fixed-map safety net: outside `zona.raw === 1`, blocked terrain ids, and
+   * ravine bands (except bridges) are impassable. Samples the body footprint so
+   * the player cannot clip a blocked block with their centre.
+   */
+  isPositionWalkable(x: number, y: number, radiusPx: number): boolean {
+    const map = this.fixedMap;
+    if (!map) {
+      return x >= 0 && y >= 0 && x <= this.zone.width && y <= this.zone.height;
+    }
+    if (!isFixedMapWalkable(map, x, y)) return false;
+    const r = Math.max(1, radiusPx * 0.7);
+    const offsets: ReadonlyArray<readonly [number, number]> = [
+      [r, 0],
+      [-r, 0],
+      [0, r],
+      [0, -r],
+      [r * 0.7071, r * 0.7071],
+      [-r * 0.7071, r * 0.7071],
+      [r * 0.7071, -r * 0.7071],
+      [-r * 0.7071, -r * 0.7071],
+    ];
+    for (const [dx, dy] of offsets) {
+      if (!isFixedMapWalkable(map, x + dx, y + dy)) return false;
+    }
+    return true;
+  }
+
+  queryLogsNear(x: number, y: number, radius: number): FallenLogDef[] {
+    if (!this.fixedMap) return [];
+    return this.fixedLogHash.query(x, y, radius);
   }
 
   private pushToBucket<T>(map: Map<string, T[]>, key: string, item: T): void {
@@ -254,28 +444,53 @@ export class TerrainWorld {
     const cached = this.chunks.get(key);
     if (cached) return cached;
 
-    const chunk = generateChunk(
-      this.zone,
-      cx,
-      cy,
-      this.chunkSize,
-      this.zone.generator?.tileSize,
-      {
-        skipTrees: Boolean(this.catalogs && this.zone.generator),
-        waterBodies: this.catalogs?.collision.water.bodies,
-      }
-    );
+    let chunk: TerrainChunk;
 
-    if (this.catalogs && this.zone.generator) {
-      chunk.trees = generateVegetationForChunk(
-        {
-          zone: this.zone,
-          vegetation: this.catalogs.vegetation,
-          collision: this.catalogs.collision,
-          density: this.catalogs.density,
-        },
-        chunk
+    if (this.fixedMap) {
+      chunk = generateFixedMapChunk(
+        this.fixedMap,
+        this.zone,
+        cx,
+        cy,
+        this.chunkSize,
+        this.zone.generator?.tileSize ?? 16
       );
+      if (this.catalogs) {
+        populateFixedMapVegetation(
+          {
+            zone: this.zone,
+            map: this.fixedMap,
+            vegetation: this.catalogs.vegetation,
+            collision: this.catalogs.collision,
+            density: this.catalogs.density,
+          },
+          chunk
+        );
+      }
+    } else {
+      chunk = generateChunk(
+        this.zone,
+        cx,
+        cy,
+        this.chunkSize,
+        this.zone.generator?.tileSize,
+        {
+          skipTrees: Boolean(this.catalogs && this.zone.generator),
+          waterBodies: this.catalogs?.collision.water.bodies,
+        }
+      );
+
+      if (this.catalogs && this.zone.generator) {
+        chunk.trees = generateVegetationForChunk(
+          {
+            zone: this.zone,
+            vegetation: this.catalogs.vegetation,
+            collision: this.catalogs.collision,
+            density: this.catalogs.density,
+          },
+          chunk
+        );
+      }
     }
 
     const authoredTrees = this.authoredTreesByChunk.get(key);
@@ -546,6 +761,23 @@ export class TerrainWorld {
     multiplier = this.densityMultiplier,
     gridPxOverride?: number
   ): PathMapResult {
+    if (this.fixedMap) {
+      // A 1760 x 1440 m grid at 0.1 m would allocate ~254 M cells. The fixed
+      // map is rendered/streamed chunk by chunk, so the debug path map is not
+      // generated for it.
+      const gridPx = gridPxOverride ?? 160;
+      return {
+        cols: 1,
+        rows: 1,
+        gridPx,
+        state: new Uint8Array([0]),
+        reachableCells: 0,
+        walkableCells: 0,
+        totalCells: 0,
+        percentageOfWalkable: 0,
+        percentageOfWorld: 0,
+      };
+    }
     const collision = this.catalogs?.collision;
     const vegetation = this.catalogs?.vegetation;
     const ppm = vegetation?.scale.pixelsPerMeter ?? 40;

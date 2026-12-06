@@ -39,7 +39,11 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `data/presets.json`
   - Os 6 presets de identidade (`entusiasta`, `jornalista`, `militar`, `engenheiro`, `pesquisador`, `cacador`), cada um com história detalhada (`story`), objetivo inicial (`objective`), `flags` base e `extraConfig` (configurações extras específicas de cada identidade com `originLabel`, `summary` e `options[]` com flags próprias).
 - `data/zones.json`
-  - Definição das zonas jogáveis (iniciando com `test_zone`, 12288 × 12288): dimensões do mundo, ponto de nascimento (`spawn`), paleta visual de terreno, obstáculos/marcos de colisão, árvores autorais (`trees[]` com variante de conífera, `trunkRadius`, `canopyRadius`, `seed` e `rotation`) e objetos decorativos de solo (`props[]` extraídos da folha de sprites em `/assets/aistudio/Sprites_cef24b53.png`). O bloco opcional `generator` define seed determinística, tamanho de chunk/tile, raio de clareira, densidade de árvores/props por chunk e paletas de solo por estação — todo o conteúdo procedural nasce fora de `authoredRadius`, preservando a clareira inicial autoral. A velocidade do jogador não mora mais aqui: vem de `movement.json`.
+  - Definição das zonas jogáveis: `zona1` (mapa fixo autoral de 1760 × 1440 m = 70400 × 57600 px, padrão de novo jogo) e `test_zone` procedural (12288 × 12288 px, preservada como opção). Cada zona guarda dimensões, `spawn`, paleta, obstáculos/marcos de colisão, árvores autorais (`trees[]` com `trunkRadius`, `canopyRadius`, `seed` e `rotation`) e props (`props[]`). O bloco opcional `generator` define seed determinística, chunk/tile, clareira, densidades e paletas sazonais; `mapId` liga a zona a um mapa fixo em `data/maps/<id>/`. A velocidade do jogador vem de `movement.json`.
+- `data/terrain_map.json`
+  - Catálogo dos 12 terrenos do mapa fixo (`0` mar, `1` águas rasas, `2` praia, `3` rio/riacho, `4` lago, `5` turfeira, `6` campo/clareira, `7` floresta mista, `8` taiga fechada, `9` encosta, `10` cume, `11` área queimada). Cada entrada define nome localizado, material visual (`base`, `moss`, `soil`, `litter`), bloqueio, cor/força de tinta e, opcionalmente, `speedMultiplier`. Também guarda `blockSizeM` e as regras de troncos caídos, pontes, spawn e parede de densidade.
+- `data/maps/zona1/`
+  - Mapa fixo autoral: `terreno.raw`, `altura.raw`, `zona.raw` e `densidade.raw` (uint8, 440 × 360, linha a linha, 1 byte por bloco de 4 m = 160 px, 158.400 bytes cada), `zona1.json` (ravinas, partes da aeronave, bagagem e acampamento) e `objects.json` (apenas `troncos_caidos`). Árvores do `objects.json` legado são ignoradas.
 - `data/movement.json`
   - Fonte única dos modos de deslocamento e vigor: escala (`pixelsPerMeter`), vigor máximo, limiar de esgotamento, regeneração parado/andando, velocidades em km/h e custo por segundo de cada modo, além dos parâmetros de carga (`minSpeedMultiplier`, `fullLoadSpeedPenalty`).
 - `data/terrain_speed.json`
@@ -52,8 +56,12 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - `GameEventBus` tipado (`on`, `off`, `emit`, `clear`) e instância compartilhada `gameEventBus` com catálogo completo de eventos da aplicação.
 - `src/game/dataValidator.ts`
   - Parser e validador de esquema puro para `data/appearance.json`, `data/traits.json`, `data/presets.json`, `data/zones.json`, `data/vegetation.json`, `data/collision.json`, `data/terrain_density.json`, `data/movement.json` e `data/terrain_speed.json`. Emite/lança `ContentValidationError` (`{ file, field, message }`).
+- `src/game/mapValidator.ts`
+  - Valida `data/terrain_map.json` e o payload de mapa fixo (dimensões, ids, cores, regras, grades uint8 e campos de `zona1.json`/`objects.json`). Cada falha inclui o arquivo e o campo exatos.
+- `src/game/mapLoader.ts`
+  - Carrega as quatro grades `.raw` via `ArrayBuffer` e os JSONs do mapa, deriva spawn livre a ~5 m da fuselagem, troncos caídos, partes da aeronave, bagagem e acampamento, e resolve ravinas com pontes determinísticas de 2 m a cada ~60 m. Expõe consultas de caminhabilidade, terreno, densidade, zona, ravina e ponte.
 - `src/game/contentLoader.ts`
-  - Busca `/data/*.json` na inicialização (`loadAndValidateContent` e `bootstrapContentWithEvents`), executa validação e publica `content:loaded` ou `content:error`.
+  - Busca `/data/*.json` (e os binários do mapa fixo, quando há fetcher binário) na inicialização (`loadAndValidateContent` e `bootstrapContentWithEvents`), executa validação e publica `content:loaded` ou `content:error`.
 - `src/game/characterBody.ts`
   - Modelo anatômico e cálculo geométrico (`computeBodyDimensions`) para biotipos `male` e `female` e seus 6 sliders de proporção.
 - `src/game/characterProfile.ts`
@@ -72,7 +80,8 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - `rng.ts`: hash determinístico (`hash32`) e `mulberry32`, sem estado global.
   - `noise.ts`: value noise 2D e FBM com interpolação smoothstep.
   - `chunkGenerator.ts`: gera materiais de solo (base, musgo, terra, folhiço), máscara de neve e scatter determinístico de props por chunk evitando corpos d'água. O layout não depende da estação.
-  - `terrainWorld.ts`: cache de chunks, bucketização do conteúdo autoral por chunk, broadphase espacial, consulta de passagem estreita (`getVegetationPassageState`) e perfis de paleta por estação. É a única fonte de verdade usada por renderização e colisão.
+  - `terrainWorld.ts`: cache de chunks, bucketização do conteúdo autoral por chunk, broadphase espacial, consulta de passagem estreita (`getVegetationPassageState`) e perfis de paleta por estação. É a única fonte de verdade usada por renderização e colisão; em mapas fixos também indexa troncos/pontes/partes e responde caminhabilidade, velocidade e densidade autorais.
+  - `fixedMapChunkGenerator.ts`: amostra os blocos de 4 m com domain warp de ~1,2 m, mistura bordas em ~2 m, usa `altura.raw` só como sombreamento suave e aplica a densidade local à vegetação; densidade ≥ 200 gera a parede fechada de 0,8 m sem vãos.
   - `spatialHash.ts`: grade uniforme usada para limitar consultas de colisão.
   - `scatterPresets.ts`: tabela de pesos/escala/variantes sazonais dos props gerados (sem sprites de arbusto).
   - `vegetation/vegetationGenerator.ts`, `hexLattice.ts`, `pathMap.ts`, `scale.ts`: geração determinística por grade hexagonal respeitando densidade em `treesPerHectare` (`data/terrain_density.json`), espaçamento mínimo (`>= 0,6 m`) entre troncos gerados/autorais, exclusão em corpos d'água e flood-fill de alcançabilidade em grade de `0,1 m`.
@@ -246,8 +255,17 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 ### 4.4 `/data/zones.json`
 ```json
 {
-  "defaultZoneId": "test_zone",
+  "defaultZoneId": "zona1",
   "zones": [
+    {
+      "id": "zona1",
+      "name": { "pt-BR": "Zona 1 — Floresta da Queda", "en": "Zone 1 — Fall Forest" },
+      "mapId": "zona1",
+      "width": 70400,
+      "height": 57600,
+      "spawn": { "x": 36792.8, "y": 26887.3, "facingAngle": 0.55 },
+      "generator": { "seed": 20261205, "chunkSize": 512, "tileSize": 16, "clearingRadius": 480, "authoredRadius": 1200 }
+    },
     {
       "id": "test_zone",
       "name": { "pt-BR": "Zona de Testes · Fronteira Expandida", "en": "Test Zone · Expanded Frontier" },
@@ -325,7 +343,7 @@ Cada slot em `strandkin_saves_v1` mantém compatibilidade retroativa no cabeçal
 - `difficulty`: `'normal' | 'punitivo' | 'severo'`
 - `rules`: `AdditionalRulesState`
 - `character`: `{ survivorName, body, appearance, traits, presetId, presetExtraOptionId, flags, objective }`
-- `world`: `{ zoneId, x, y, facingAngle, season? }` (a estação é opcional; saves antigos caem no `defaultSeason` da zona)
+- `world`: `{ zoneId, x, y, facingAngle, mapId?, season? }` (`mapId` é `'zona1' | 'testes'`; ausente ou desconhecido em saves antigos cai em `'testes'`; a estação é opcional e cai no `defaultSeason` da zona)
 - `daysSurvived`: `number`
 
 O vigor não faz parte do save: ao carregar, o personagem volta ao máximo definido em `movement.json`.
@@ -338,4 +356,26 @@ O vigor não faz parte do save: ao carregar, o personagem volta ao máximo defin
 - Copas/sombras/troncos usam protótipos por variante + faixa de raio, assados na resolução de exibição (sem supersampling, já que a câmera não tem zoom); texturas de estações inativas são liberadas. Props recortados uma única vez.
 - Colisão usa `SpatialHash` + chunks vizinhos, então o custo por passo não cresce com o mundo inteiro.
 - HUD React é atualizado a 10 Hz para posição e 2 Hz para estatísticas; a cena continua recebendo estado a 60 Hz.
-- O painel `perf` no canto inferior direito mostra FPS, chunks, texturas, sprites visíveis, fila de bake e tempo do último bake.
+- O painel `perf` no canto inferior direito mostra FPS, chunks, texturas, sprites visíveis, fila de bake e tempo do último bake. No mapa fixo o F3 também mostra `mapId`, coordenadas em blocos e metros, terreno, densidade e se o ponto está dentro da zona.
+- O mapa fixo (1760 × 1440 m, blocos de 4 m) não gera textura de mundo inteiro: o mesmo streaming de chunks mantém apenas ~1,5 tela ao redor da câmera, descarrega o resto e assa solo, tinta e decoração em uma textura por chunk. A grade de 4 m é omitida nesse modo.
+
+### 4.9 `/data/terrain_map.json`
+```json
+{
+  "blockSizeM": 4,
+  "rules": {
+    "logRadiusM": 0.25,
+    "bridgeWidthM": 2,
+    "bridgeEveryM": 60,
+    "bridgeFirstOffsetM": 30,
+    "spawnDistanceM": 5,
+    "wallDensityThreshold": 200,
+    "wallSpacingM": 0.8,
+    "wallJitterM": 0.05
+  },
+  "entries": [
+    { "id": 3, "name": { "pt-BR": "Rio/riacho", "en": "River/stream" }, "material": "soil", "blocks": false, "speedMultiplier": 0.6, "color": "#20424C", "colorStrength": 0.7 }
+  ]
+}
+```
+Cada `id` mapeia para um dos quatro visuais existentes (`base`, `moss`, `soil`, `litter`) e aplica cor/força de tinta por cima. Se um `material` ou `id` não existir, o mapa cai no visual mais próximo disponível (`base`), sem quebrar o carregamento. `blocks: true` torna o bloco intransponível; `speedMultiplier` só é necessário quando o material base não representa a velocidade desejada (caso do rio a `0,6×`).

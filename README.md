@@ -1,6 +1,6 @@
 # Strandkin
 
-Jogo de sobrevivência hardcore realista em visão top-down, construído com **Phaser 4 + React + TypeScript + Vite**. Todo o conteúdo (aparência, traços, identidade, zonas, vegetação, colisão, movimento) é carregado de arquivos JSON em `data/` e validado campo a campo na inicialização.
+Jogo de sobrevivência hardcore realista em visão top-down, construído com **Phaser 4 + React + TypeScript + Vite**. Todo o conteúdo (aparência, traços, identidade, zonas, vegetação, colisão, movimento) é carregado de arquivos JSON em `data/` e validado campo a campo na inicialização. O novo jogo começa na **Zona 1 — Floresta da Queda**, um mapa fixo autoral; a **Zona de testes** procedural continua selecionável em Configurações.
 
 ## Requisitos
 
@@ -32,8 +32,9 @@ npm ci
 - **Shift** — corrida leve
 - **Shift + Espaço** — corrida intensa
 - **Mouse** — mirar a cabeça
-- **F3** — painel de depuração (densidade, mapa de caminhos, camadas, carga, movimento)
+- **F3** — painel de depuração (mapa/bloco/terreno, densidade, mapa de caminhos, camadas, carga, movimento)
 - **Esc** — menu, salvamento em slots e troca de antecedente
+- **Configurações → Mapa** — escolher **Zona 1 — Floresta da Queda** (padrão) ou **Zona de testes**
 
 O vigor (stamina) só aparece no HUD quando está abaixo do máximo ou enquanto o personagem corre. Ao chegar a zero, o personagem fica **esgotado**: continua andando, mas só volta a correr quando o vigor chega a 25.
 
@@ -73,6 +74,8 @@ Arquivos atuais:
 | `terrain_density.json` | Densidade de árvores, multiplicadores e ruído |
 | `movement.json` | Escala de movimento, modos, vigor e carga |
 | `terrain_speed.json` | Multiplicadores de velocidade por material e neve |
+| `terrain_map.json` | Catálogo fixo dos 12 terrenos (material, bloqueio, cor, regras de troncos/ravinas) |
+| `maps/zona1/` | Mapa fixo autoral: 4 grades `.raw` 440 × 360 (blocos de 4 m), `zona1.json` e `objects.json` |
 
 ### Adicionando um novo arquivo JSON
 
@@ -87,7 +90,7 @@ Nunca coloque números de balanceamento diretamente na lógica: leia do catálog
 
 ## Testes e CI
 
-`npm test` cobre validação de conteúdo, criação de personagem, salvamento, terreno procedural, vegetação, passagens estreitas e o sistema de movimento/vigor (velocidades exatas, 100 m em 90 s, dreno/regeneração, esgotamento, terreno, carga e independência de framerate).
+`npm test` cobre validação de conteúdo, criação de personagem, salvamento, terreno procedural, vegetação, passagens estreitas, o sistema de movimento/vigor (velocidades exatas, 100 m em 90 s, dreno/regeneração, esgotamento, terreno, carga e independência de framerate) e o mapa fixo (grades `.raw`, erros por arquivo/campo, bloqueio fora da zona, ravinas e pontes, spawn livre, parede de densidade 255, `mapId` padrão e saves antigos).
 
 O workflow `.github/workflows/ci.yml` roda em todo push e pull request:
 

@@ -1,0 +1,112 @@
+{
+  "blockSizeM": 4,
+  "rules": {
+    "logRadiusM": 0.25,
+    "bridgeWidthM": 2,
+    "bridgeEveryM": 60,
+    "bridgeFirstOffsetM": 30,
+    "spawnDistanceM": 5,
+    "wallDensityThreshold": 200,
+    "wallSpacingM": 0.8,
+    "wallJitterM": 0.05
+  },
+  "entries": [
+    {
+      "id": 0,
+      "name": { "pt-BR": "Mar", "en": "Sea" },
+      "material": "base",
+      "blocks": true,
+      "color": "#0D2230",
+      "colorStrength": 0.88
+    },
+    {
+      "id": 1,
+      "name": { "pt-BR": "Águas rasas", "en": "Shallows" },
+      "material": "base",
+      "blocks": true,
+      "color": "#173A42",
+      "colorStrength": 0.74
+    },
+    {
+      "id": 2,
+      "name": { "pt-BR": "Praia", "en": "Beach" },
+      "material": "soil",
+      "blocks": false,
+      "color": "#B8A173",
+      "colorStrength": 0.52
+    },
+    {
+      "id": 3,
+      "name": { "pt-BR": "Rio/riacho", "en": "River/stream" },
+      "material": "soil",
+      "blocks": false,
+      "speedMultiplier": 0.6,
+      "color": "#20424C",
+      "colorStrength": 0.7
+    },
+    {
+      "id": 4,
+      "name": { "pt-BR": "Lago", "en": "Lake" },
+      "material": "base",
+      "blocks": true,
+      "color": "#0B1D26",
+      "colorStrength": 0.94
+    },
+    {
+      "id": 5,
+      "name": { "pt-BR": "Turfeira", "en": "Peat bog" },
+      "material": "moss",
+      "blocks": false,
+      "color": "#3B3A22",
+      "colorStrength": 0.3
+    },
+    {
+      "id": 6,
+      "name": { "pt-BR": "Campo/clareira", "en": "Field/clearing" },
+      "material": "base",
+      "blocks": false,
+      "color": "#33402A",
+      "colorStrength": 0.16
+    },
+    {
+      "id": 7,
+      "name": { "pt-BR": "Floresta mista", "en": "Mixed forest" },
+      "material": "moss",
+      "blocks": false,
+      "color": "#26351F",
+      "colorStrength": 0.28
+    },
+    {
+      "id": 8,
+      "name": { "pt-BR": "Taiga fechada", "en": "Closed taiga" },
+      "material": "litter",
+      "blocks": false,
+      "color": "#1F2B1C",
+      "colorStrength": 0.44
+    },
+    {
+      "id": 9,
+      "name": { "pt-BR": "Encosta", "en": "Slope" },
+      "material": "soil",
+      "blocks": false,
+      "color": "#3A3328",
+      "colorStrength": 0.28
+    },
+    {
+      "id": 10,
+      "name": { "pt-BR": "Cume", "en": "Ridge" },
+      "material": "base",
+      "blocks": false,
+      "color": "#4A4A44",
+      "colorStrength": 0.34
+    },
+    {
+      "id": 11,
+      "name": { "pt-BR": "Área queimada", "en": "Burnt area" },
+      "material": "litter",
+      "blocks": false,
+      "color": "#2A1C14",
+      "colorStrength": 0.48
+    }
+  ]
+}

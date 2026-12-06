@@ -19,6 +19,11 @@ export interface VegetationGenerationConfig {
   vegetation: VegetationCatalog;
   collision: CollisionCatalog;
   density: TerrainDensityCatalog;
+  /**
+   * Optional per-position density scale (1 = catalog baseline). Fixed maps use
+   * `densidade.raw / 100`; the test zone leaves it undefined.
+   */
+  densityMultiplierAt?: (x: number, y: number) => number;
 }
 
 function spawnDistance(
@@ -85,7 +90,7 @@ export function generateVegetationForChunk(
   config: VegetationGenerationConfig,
   chunk: TerrainChunk
 ): ZoneTreeDef[] {
-  const { zone, vegetation, collision, density } = config;
+  const { zone, vegetation, collision, density, densityMultiplierAt } = config;
   const generator = zone.generator;
   if (!generator) return [];
 
@@ -162,11 +167,24 @@ export function generateVegetationForChunk(
       }
     }
 
-    const targetMax = baseDensityAt(cell.x, cell.y, densityConfig) * maxMultiplier;
+    const localScaleAt = densityMultiplierAt
+      ? Math.max(0, densityMultiplierAt(cell.x, cell.y))
+      : 1;
+    const targetMax =
+      baseDensityAt(cell.x, cell.y, densityConfig) *
+      maxMultiplier *
+      localScaleAt;
     const pMax = Math.min(1, targetMax / treeMaxDensity);
     if (pMax <= 0 || cell.rank >= pMax) return;
 
-    const densityRank = pMax > 0 ? cell.rank / pMax : 0;
+    // Fixed maps place exactly what their density grid asks for; the authored
+    // grid already encodes the thinning, so the debug multiplier must not hide
+    // the placed trees at its default value.
+    const densityRank = densityMultiplierAt
+      ? cell.rank / maxMultiplier
+      : pMax > 0
+        ? cell.rank / pMax
+        : 0;
     const random = mulberry32(
       (seed ^ (cell.col * 374761393) ^ (cell.row * 668265263)) >>> 0
     );
@@ -224,14 +242,22 @@ export function generateVegetationForChunk(
     if (spawnDistance(zone, cell.x, cell.y) < clearingRadius) return;
     if (isInsideWater(collision, cell.x, cell.y, bushRadius + 4)) return;
 
+    const localScaleAt = densityMultiplierAt
+      ? Math.max(0, densityMultiplierAt(cell.x, cell.y))
+      : 1;
     const targetMax =
       baseDensityAt(cell.x, cell.y, densityConfig) *
       density.bushRatio *
-      maxMultiplier;
+      maxMultiplier *
+      localScaleAt;
     const pMax = Math.min(1, targetMax / bushMaxDensity);
     if (pMax <= 0 || cell.rank >= pMax) return;
 
-    const densityRank = pMax > 0 ? cell.rank / pMax : 0;
+    const densityRank = densityMultiplierAt
+      ? cell.rank / maxMultiplier
+      : pMax > 0
+        ? cell.rank / pMax
+        : 0;
     const random = mulberry32(
       (seed ^ (cell.col * 1597334677) ^ (cell.row * 3812015801)) >>> 0
     );

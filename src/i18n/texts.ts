@@ -117,6 +117,9 @@ export interface LocaleTexts {
     kicker: string;
     heading: string;
     back: string;
+    mapSection: string;
+    map: string;
+    mapOptions: Record<'zona1' | 'testes', string>;
     audioSection: string;
     masterVolume: string;
     ambientVolume: string;
@@ -487,6 +490,12 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       kicker: 'Preferências',
       heading: 'Configurações',
       back: 'Voltar',
+      mapSection: 'Mapa',
+      map: 'Mapa do Novo Jogo',
+      mapOptions: {
+        zona1: 'Zona 1 — Floresta da Queda',
+        testes: 'Zona de testes',
+      },
       audioSection: 'Áudio',
       masterVolume: 'Volume Geral',
       ambientVolume: 'Volume Ambiente',
@@ -861,6 +870,12 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       kicker: 'Preferences',
       heading: 'Settings',
       back: 'Back',
+      mapSection: 'Map',
+      map: 'New Game Map',
+      mapOptions: {
+        zona1: 'Zone 1 — Fall Forest',
+        testes: 'Test Zone',
+      },
       audioSection: 'Audio',
       masterVolume: 'Master Volume',
       ambientVolume: 'Ambient Volume',
