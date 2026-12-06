@@ -112,10 +112,10 @@ export function generateVegetationForChunk(
   const canopyOverlapTolerancePx = metersToPixels(vegetation.tree.canopyOverlapToleranceM ?? 0.15, ppm);
   const nearbyAuthoredTrees = zone.trees.filter(
     (tree) =>
-      tree.x >= chunk.originX - canopyMaxPx &&
-      tree.x <= chunk.originX + chunk.size + canopyMaxPx &&
-      tree.y >= chunk.originY - canopyMaxPx &&
-      tree.y <= chunk.originY + chunk.size + canopyMaxPx
+      tree.x >= chunk.originX - canopyMaxPx * 2 &&
+      tree.x <= chunk.originX + chunk.size + canopyMaxPx * 2 &&
+      tree.y >= chunk.originY - canopyMaxPx * 2 &&
+      tree.y <= chunk.originY + chunk.size + canopyMaxPx * 2
   );
 
   const treeSpacingPx = metersToPixels(vegetation.tree.lattice.spacingM, ppm);
@@ -142,7 +142,7 @@ export function generateVegetationForChunk(
   const maxX = chunk.originX + chunk.size;
   const maxY = chunk.originY + chunk.size;
 
-  forEachHexCellInRect(treeLattice, minX - canopyMaxPx, minY - canopyMaxPx, maxX + canopyMaxPx, maxY + canopyMaxPx, (cell) => {
+  forEachHexCellInRect(treeLattice, minX - canopyMaxPx * 2, minY - canopyMaxPx * 2, maxX + canopyMaxPx * 2, maxY + canopyMaxPx * 2, (cell) => {
     const u = hash32(seed, cell.col, cell.row, 5501) / 4294967296;
     const sizeRank = sampleCanopySizeWeight(u);
     const canopyDiameter =
@@ -246,13 +246,12 @@ export function generateVegetationForChunk(
   const canopySpacingFactor = vegetation.tree.canopySpacingFactor ?? 0.9;
   const candidatePriority = (tree: ZoneTreeDef) =>
     hash32(seed, Math.round(tree.x), Math.round(tree.y), 7793);
-  const orderedCandidates = allTreeCandidates.slice().sort((a, b) => {
-    const sizeA = a.canopyDiameter ?? a.canopyRadius * 2;
-    const sizeB = b.canopyDiameter ?? b.canopyRadius * 2;
-    return sizeB - sizeA ||
-      candidatePriority(b) - candidatePriority(a) ||
-      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  });
+  // Placement priority is independent of size so the size distribution
+  // remains representative; canopy size controls draw order, not spawn odds.
+  const orderedCandidates = allTreeCandidates.slice().sort((a, b) =>
+    candidatePriority(b) - candidatePriority(a) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
   const acceptedTrees: ZoneTreeDef[] = [];
   const acceptedCanopyBuckets = new Map<string, ZoneTreeDef[]>();
   for (const candidate of orderedCandidates) {
