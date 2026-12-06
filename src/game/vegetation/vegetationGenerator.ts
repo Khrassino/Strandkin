@@ -242,6 +242,8 @@ export function generateVegetationForChunk(
     if (bucket) bucket.push(authored);
     else authoredCanopyBuckets.set(key, [authored]);
   }
+  const equivalentSizeTolerancePx = metersToPixels(0.5, ppm);
+  const canopySpacingFactor = vegetation.tree.canopySpacingFactor ?? 0.9;
   const acceptedTrees = allTreeCandidates.filter((candidate) => {
     const candidateSize = candidate.canopyDiameter ?? candidate.canopyRadius * 2;
     const candidatePriority = hash32(seed, Math.round(candidate.x), Math.round(candidate.y), 7793);
@@ -254,10 +256,18 @@ export function generateVegetationForChunk(
         for (const other of bucket) {
           if (other === candidate) continue;
           const otherSize = other.canopyDiameter ?? other.canopyRadius * 2;
-          if (Math.abs(otherSize - candidateSize) > metersToPixels(0.05, ppm)) continue;
+          const equivalentSize = Math.abs(otherSize - candidateSize) <= equivalentSizeTolerancePx;
           const otherPriority = hash32(seed, Math.round(other.x), Math.round(other.y), 7793);
-          if (otherPriority <= candidatePriority) continue;
-          const minDistance = candidate.canopyRadius + other.canopyRadius - canopyOverlapTolerancePx;
+          // Larger trees dominate nearby smaller candidates. Equivalent crowns
+          // use a stable hash so the same seed always keeps the same tree.
+          const outranks = equivalentSize
+            ? otherPriority > candidatePriority
+            : otherSize > candidateSize;
+          if (!outranks) continue;
+          const spacingFactor = equivalentSize ? 1 : canopySpacingFactor;
+          const minDistance =
+            (candidate.canopyRadius + other.canopyRadius) * spacingFactor -
+            canopyOverlapTolerancePx;
           if (Math.hypot(candidate.x - other.x, candidate.y - other.y) < minDistance) return false;
         }
       }
