@@ -288,22 +288,26 @@ test('spawn is free ground about 5 m from the fuselage', async () => {
   }
 });
 
-test('density 255 wall leaves no trunk gap of 0.6 m or wider', async () => {
+test('density 255 frontier is an invisible barrier rather than a dense tree wall', async () => {
   const map = await loadMap();
   const registry = await loadAndValidateContent(fsTextFetcher);
   const zone = registry.zones.zones.find((z) => z.mapId === 'zona1');
   assert.ok(zone?.generator);
 
   let wallChunk: [number, number] | null = null;
+  let wallPoint: [number, number] | null = null;
   for (let cy = 0; cy < Math.ceil(map.heightPx / 512) && !wallChunk; cy++) {
     for (let cx = 0; cx < Math.ceil(map.widthPx / 512); cx++) {
-      if ((sampleDensity(map, cx * 512 + 256, cy * 512 + 256) ?? 0) >= 200) {
+      const x = cx * 512 + 256;
+      const y = cy * 512 + 256;
+      if ((sampleDensity(map, x, y) ?? 0) >= map.rules.wallDensityThreshold) {
         wallChunk = [cx, cy];
+        wallPoint = [x, y];
         break;
       }
     }
   }
-  assert.ok(wallChunk, 'the map must contain a closed 255-density wall');
+  assert.ok(wallChunk && wallPoint, 'the map must contain a high-density frontier');
 
   const chunk = generateFixedMapChunk(
     map,
@@ -324,34 +328,14 @@ test('density 255 wall leaves no trunk gap of 0.6 m or wider', async () => {
     chunk
   );
 
-  const interior = chunk.trees.filter(
-    (tree) =>
-      tree.x > chunk.originX + 40 &&
-      tree.x < chunk.originX + chunk.size - 40 &&
-      tree.y > chunk.originY + 40 &&
-      tree.y < chunk.originY + chunk.size - 40
+  const treesInsideBarrier = chunk.trees.filter(
+    (tree) => (sampleDensity(map, tree.x, tree.y) ?? 0) >= map.rules.wallDensityThreshold
   );
-  assert.ok(interior.length > 20, 'the wall chunk should be densely populated');
-
-  const maxAllowedSurfaceGap = 0.6 * 40;
-  for (const tree of interior) {
-    let nearestCenter = Infinity;
-    let nearestTrunkRadius = 0;
-    for (const other of chunk.trees) {
-      if (other === tree) continue;
-      const distance = Math.hypot(other.x - tree.x, other.y - tree.y);
-      if (distance < nearestCenter) {
-        nearestCenter = distance;
-        nearestTrunkRadius = other.trunkRadius;
-      }
-    }
-    const surfaceGap =
-      nearestCenter - tree.trunkRadius - nearestTrunkRadius;
-    assert.ok(
-      surfaceGap < maxAllowedSurfaceGap - 1e-6,
-      `gap ${surfaceGap}px at ${tree.id} must stay below ${maxAllowedSurfaceGap}px`
-    );
-  }
+  assert.equal(treesInsideBarrier.length, 0, 'no tree trunks should be generated inside the invisible barrier');
+  assert.ok(
+    chunk.trees.length < 20,
+    'the high-density band must no longer be filled with a dense wall of trees'
+  );
 });
 
 test('new runs default to zona1 while old saves load in the test zone', async () => {
