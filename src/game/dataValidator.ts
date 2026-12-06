@@ -1795,6 +1795,8 @@ export interface VegetationCatalog {
   scale: { pixelsPerMeter: number };
   tree: {
     canopyDiameterM: RangeDef;
+    /** Maximum permitted visual canopy overlap, in metres. */
+    canopyOverlapToleranceM?: number;
     trunkRadiusM: number;
     trunkVisualDiameterM: number;
     winterBareChance: number;
@@ -2008,6 +2010,10 @@ export function validateVegetationCatalog(
     'tree.canopyDiameterM',
     treeRaw.canopyDiameterM
   );
+  const canopyOverlapToleranceM = treeRaw.canopyOverlapToleranceM === undefined ? 0.15 : assertFiniteNumber(file, 'tree.canopyOverlapToleranceM', treeRaw.canopyOverlapToleranceM);
+  if (canopyOverlapToleranceM < 0 || canopyOverlapToleranceM > 0.5) {
+    throw new ContentValidationError(file, 'tree.canopyOverlapToleranceM', 'Must be between 0 and 0.5 metres.');
+  }
   const trunkRadiusM = assertPositiveNumber(
     file,
     'tree.trunkRadiusM',
@@ -2118,6 +2124,7 @@ export function validateVegetationCatalog(
     scale: { pixelsPerMeter },
     tree: {
       canopyDiameterM,
+      canopyOverlapToleranceM,
       trunkRadiusM,
       trunkVisualDiameterM,
       winterBareChance,
