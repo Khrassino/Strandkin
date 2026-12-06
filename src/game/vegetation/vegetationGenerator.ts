@@ -247,7 +247,7 @@ export function generateVegetationForChunk(
         for (const other of bucket) {
           if (other === candidate) continue;
           const otherSize = other.canopyDiameter ?? other.canopyRadius * 2;
-          if (Math.abs(otherSize - candidateSize) > metersToPixels(0.25, ppm)) continue;
+          if (Math.abs(otherSize - candidateSize) > metersToPixels(0.05, ppm)) continue;
           const otherPriority = hash32(seed, Math.round(other.x), Math.round(other.y), 7793);
           if (otherPriority <= candidatePriority) continue;
           const minDistance = candidate.canopyRadius + other.canopyRadius - canopyOverlapTolerancePx;
