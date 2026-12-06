@@ -264,6 +264,7 @@ export function generateVegetationForChunk(
     }
     return true;
   });
+  const acceptedTreeSet = new Set(acceptedTrees);
   trees.length = 0;
   for (const tree of acceptedTrees) {
     if (tree.x >= minX && tree.x < maxX && tree.y >= minY && tree.y < maxY) trees.push(tree);
@@ -302,7 +303,7 @@ export function generateVegetationForChunk(
         const generatedBucket = canopyBuckets.get(`${bushBucketX + dx}:${bushBucketY + dy}`);
         if (generatedBucket) {
           for (const tree of generatedBucket) {
-            if (!acceptedTrees.includes(tree)) continue;
+            if (!acceptedTreeSet.has(tree)) continue;
             if (Math.hypot(cell.x - tree.x, cell.y - tree.y) <
               tree.canopyRadius + bushRadius - canopyOverlapTolerancePx) return;
           }
