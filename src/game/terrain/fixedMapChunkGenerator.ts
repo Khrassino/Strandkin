@@ -73,6 +73,7 @@ export function generateFixedMapChunk(
   const tintG = new Uint8Array(tileCount);
   const tintB = new Uint8Array(tileCount);
   const tintA = new Uint8Array(tileCount);
+  const terrainIds = new Uint8Array(tileCount);
   const originX = cx * chunkSize;
   const originY = cy * chunkSize;
   const seed = zone.generator?.seed ?? 20261205;
@@ -84,13 +85,14 @@ export function generateFixedMapChunk(
       const wy = originY + (ty + 0.5) * tileSize;
 
       const warpX =
-        (fbm2D(wx * 0.0007 + 17, wy * 0.0007 - 23, seed + 3, 2) - 0.5) *
-        96;
+        (fbm2D(wx * 0.0007 + 17, wy * 0.0007 - 23, seed + 3, 2) - 0.5) * 96 +
+        (fbm2D(wx * 0.0038 + 71, wy * 0.0038 - 13, seed + 37, 2) - 0.5) * 28;
       const warpY =
-        (fbm2D(wx * 0.0007 - 41, wy * 0.0007 + 59, seed + 11, 2) - 0.5) *
-        96;
+        (fbm2D(wx * 0.0007 - 41, wy * 0.0007 + 59, seed + 11, 2) - 0.5) * 96 +
+        (fbm2D(wx * 0.0038 - 31, wy * 0.0038 + 89, seed + 53, 2) - 0.5) * 28;
 
       const terrainId = sampleTerrainId(map, wx + warpX, wy + warpY) ?? 0;
+      terrainIds[index] = terrainId;
       const entry = getTerrainEntry(map, terrainId);
       const material = entry?.material ?? 'base';
 
@@ -136,6 +138,7 @@ export function generateFixedMapChunk(
     tintG,
     tintB,
     tintA,
+    terrainIds,
     trees: [],
     props: [],
     obstacles: [],

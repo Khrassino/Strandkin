@@ -9,6 +9,7 @@ import {
   toggleProfileTraitWithFlags,
 } from '../game/characterProfile';
 import { ContentRegistry, TraitDef, getLocalizedText } from '../game/dataValidator';
+import type { SettingsMapId } from '../game/settings';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 
 interface TraitsPanelProps {
@@ -17,6 +18,7 @@ interface TraitsPanelProps {
   registry: ContentRegistry;
   profile: CharacterProfile;
   selectedDifficulty: DifficultyId;
+  selectedMapId?: SettingsMapId;
   onChangeProfile: (next: CharacterProfile) => void;
   onEnterWorld: (profile: CharacterProfile) => void;
   onBack: () => void;
@@ -28,6 +30,7 @@ export function TraitsPanel({
   registry,
   profile,
   selectedDifficulty,
+  selectedMapId,
   onChangeProfile,
   onEnterWorld,
   onBack,
@@ -282,7 +285,7 @@ export function TraitsPanel({
               : 'border-white/35 bg-white/[0.08] text-[#F4F1EA] hover:bg-white/[0.15] cursor-pointer'
           }`}
         >
-          {tt.continueAction}
+          {selectedMapId ? tt.enterZoneActions[selectedMapId] : tt.continueAction}
         </button>
       </div>
     </section>

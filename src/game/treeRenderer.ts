@@ -48,54 +48,54 @@ export function resolveTreeSnowCover(
 
 export const TREE_VARIANT_PALETTES: Record<TreeVariantId, TreeVariantPalette> = {
   forest_pine: {
-    deepShadow: '#0E1B11',
-    shadow: '#182E1C',
-    mid: '#29472B',
-    light: '#3E623A',
-    tipHighlight: '#5A804D',
-    ink: '#090E0A',
+    deepShadow: '#0F1B12',
+    shadow: '#1B2E1E',
+    mid: '#2A432B',
+    light: '#3B5939',
+    tipHighlight: '#50704A',
+    ink: '#0A0F0B',
     needleDensity: 1.0,
-    jaggedness: 1.0,
+    jaggedness: 0.96,
   },
   olive_pine: {
-    deepShadow: '#121B0C',
-    shadow: '#223013',
-    mid: '#394D1E',
-    light: '#526B2B',
-    tipHighlight: '#728B3F',
-    ink: '#0B0F08',
-    needleDensity: 1.12,
-    jaggedness: 1.08,
+    deepShadow: '#131C10',
+    shadow: '#222F18',
+    mid: '#354624',
+    light: '#4A5F32',
+    tipHighlight: '#627842',
+    ink: '#0C1009',
+    needleDensity: 1.04,
+    jaggedness: 1.0,
   },
   spruce_teal: {
-    deepShadow: '#0A1A18',
-    shadow: '#132E29',
-    mid: '#204A41',
-    light: '#326A5B',
-    tipHighlight: '#4E8974',
-    ink: '#08100E',
+    deepShadow: '#0C1A19',
+    shadow: '#162C29',
+    mid: '#23423D',
+    light: '#335950',
+    tipHighlight: '#477265',
+    ink: '#09100F',
     needleDensity: 0.96,
-    jaggedness: 1.04,
+    jaggedness: 0.98,
   },
   sage_conifer: {
-    deepShadow: '#0F1C15',
-    shadow: '#1B3225',
-    mid: '#2D4F3B',
-    light: '#447053',
-    tipHighlight: '#628E6B',
-    ink: '#090F0B',
-    needleDensity: 1.06,
-    jaggedness: 0.94,
+    deepShadow: '#101C16',
+    shadow: '#1D3025',
+    mid: '#2E4838',
+    light: '#41614B',
+    tipHighlight: '#587A60',
+    ink: '#0A100C',
+    needleDensity: 1.0,
+    jaggedness: 0.92,
   },
   emerald_pine: {
-    deepShadow: '#0B1915',
-    shadow: '#152C25',
-    mid: '#23473B',
-    light: '#366453',
-    tipHighlight: '#52836B',
-    ink: '#080F0C',
-    needleDensity: 1.02,
-    jaggedness: 1.12,
+    deepShadow: '#0D1915',
+    shadow: '#172A23',
+    mid: '#253F35',
+    light: '#375748',
+    tipHighlight: '#4C705D',
+    ink: '#090F0C',
+    needleDensity: 0.98,
+    jaggedness: 1.02,
   },
 };
 
@@ -105,211 +105,211 @@ export const SEASONAL_TREE_PALETTES: Record<
 > = {
   spring: {
     forest_pine: {
-      deepShadow: '#0E1B11',
-      shadow: '#182E1C',
-      mid: '#2C4D2E',
-      light: '#4C7945',
-      tipHighlight: '#79AA60',
-      ink: '#090E0A',
+      deepShadow: '#0F1B12',
+      shadow: '#1C301F',
+      mid: '#2E4A2F',
+      light: '#446840',
+      tipHighlight: '#618854',
+      ink: '#0A0F0B',
+      needleDensity: 1.0,
+      jaggedness: 0.96,
+    },
+    olive_pine: {
+      deepShadow: '#141D10',
+      shadow: '#233219',
+      mid: '#384D26',
+      light: '#516B37',
+      tipHighlight: '#6E8949',
+      ink: '#0C1009',
       needleDensity: 1.04,
       jaggedness: 1.0,
     },
-    olive_pine: {
-      deepShadow: '#121B0C',
-      shadow: '#223013',
-      mid: '#3E5521',
-      light: '#648534',
-      tipHighlight: '#93B74E',
-      ink: '#0B0F08',
-      needleDensity: 1.12,
-      jaggedness: 1.08,
-    },
     spruce_teal: {
-      deepShadow: '#0A1A18',
-      shadow: '#132E29',
-      mid: '#235247',
-      light: '#3E7E6C',
-      tipHighlight: '#6BAE93',
-      ink: '#08100E',
-      needleDensity: 1.0,
-      jaggedness: 1.04,
+      deepShadow: '#0C1B19',
+      shadow: '#162F2B',
+      mid: '#254841',
+      light: '#39665B',
+      tipHighlight: '#538677',
+      ink: '#09100F',
+      needleDensity: 0.98,
+      jaggedness: 0.98,
     },
     sage_conifer: {
-      deepShadow: '#0F1C15',
-      shadow: '#1B3225',
-      mid: '#315740',
-      light: '#528761',
-      tipHighlight: '#83B889',
-      ink: '#090F0B',
-      needleDensity: 1.08,
-      jaggedness: 0.94,
+      deepShadow: '#111D16',
+      shadow: '#1E3326',
+      mid: '#314E3C',
+      light: '#496D54',
+      tipHighlight: '#678C6E',
+      ink: '#0A100C',
+      needleDensity: 1.0,
+      jaggedness: 0.92,
     },
     emerald_pine: {
-      deepShadow: '#0B1915',
-      shadow: '#152C25',
-      mid: '#264E40',
-      light: '#427A63',
-      tipHighlight: '#70AD8C',
-      ink: '#080F0C',
-      needleDensity: 1.04,
-      jaggedness: 1.12,
+      deepShadow: '#0D1A15',
+      shadow: '#172D25',
+      mid: '#274539',
+      light: '#3C6251',
+      tipHighlight: '#57806A',
+      ink: '#090F0C',
+      needleDensity: 1.0,
+      jaggedness: 1.02,
     },
   },
   summer: TREE_VARIANT_PALETTES,
   autumn: {
     forest_pine: {
-      deepShadow: '#1A130C',
-      shadow: '#302316',
-      mid: '#4D3A24',
-      light: '#6D5337',
-      tipHighlight: '#8B6D4B',
-      ink: '#0B0907',
-      needleDensity: 1.02,
-      jaggedness: 1.04,
+      deepShadow: '#171810',
+      shadow: '#28291A',
+      mid: '#3D3E25',
+      light: '#555433',
+      tipHighlight: '#6F6A43',
+      ink: '#0B0B08',
+      needleDensity: 0.98,
+      jaggedness: 0.98,
     },
     olive_pine: {
-      deepShadow: '#1B1607',
-      shadow: '#352A0C',
-      mid: '#524115',
-      light: '#725C20',
-      tipHighlight: '#927932',
-      ink: '#0B0A05',
-      needleDensity: 1.1,
-      jaggedness: 1.08,
+      deepShadow: '#19170E',
+      shadow: '#2D2717',
+      mid: '#453A21',
+      light: '#60502D',
+      tipHighlight: '#7B673D',
+      ink: '#0C0A07',
+      needleDensity: 1.02,
+      jaggedness: 1.0,
     },
     spruce_teal: {
-      deepShadow: '#161411',
-      shadow: '#2C2822',
-      mid: '#464037',
-      light: '#625B4F',
-      tipHighlight: '#7E7667',
-      ink: '#090807',
+      deepShadow: '#121815',
+      shadow: '#212B25',
+      mid: '#334036',
+      light: '#475749',
+      tipHighlight: '#5F705E',
+      ink: '#090C0A',
       needleDensity: 0.96,
-      jaggedness: 1.1,
+      jaggedness: 1.0,
     },
     sage_conifer: {
-      deepShadow: '#1E1910',
-      shadow: '#3C3220',
-      mid: '#5D4E33',
-      light: '#816E49',
-      tipHighlight: '#A38E61',
-      ink: '#0B0906',
-      needleDensity: 1.06,
-      jaggedness: 1.02,
+      deepShadow: '#1A1811',
+      shadow: '#302B1E',
+      mid: '#4A412C',
+      light: '#665A3C',
+      tipHighlight: '#81734E',
+      ink: '#0C0A07',
+      needleDensity: 1.0,
+      jaggedness: 0.95,
     },
     emerald_pine: {
-      deepShadow: '#15180E',
-      shadow: '#2A2F1B',
-      mid: '#434A2B',
-      light: '#5E663E',
-      tipHighlight: '#7C8456',
-      ink: '#090A07',
-      needleDensity: 1.0,
-      jaggedness: 1.12,
+      deepShadow: '#141812',
+      shadow: '#242A1E',
+      mid: '#37402C',
+      light: '#4C583C',
+      tipHighlight: '#64724E',
+      ink: '#0A0B08',
+      needleDensity: 0.98,
+      jaggedness: 1.02,
     },
   },
   winter: {
     forest_pine: {
-      deepShadow: '#12100E',
-      shadow: '#24201C',
-      mid: '#3A342E',
-      light: '#524B42',
-      tipHighlight: '#6E665B',
-      ink: '#080706',
+      deepShadow: '#111412',
+      shadow: '#1F2521',
+      mid: '#2F3832',
+      light: '#424E45',
+      tipHighlight: '#58665B',
+      ink: '#080A09',
       needleDensity: 0.9,
-      jaggedness: 1.14,
+      jaggedness: 1.04,
     },
     olive_pine: {
-      deepShadow: '#17140D',
-      shadow: '#2D2719',
-      mid: '#463D28',
-      light: '#61563B',
-      tipHighlight: '#7D7151',
-      ink: '#0A0906',
+      deepShadow: '#151611',
+      shadow: '#26271D',
+      mid: '#393A2B',
+      light: '#4F503C',
+      tipHighlight: '#666750',
+      ink: '#0A0A08',
       needleDensity: 0.94,
-      jaggedness: 1.18,
+      jaggedness: 1.06,
     },
     spruce_teal: {
-      deepShadow: '#111413',
-      shadow: '#232826',
-      mid: '#39403C',
-      light: '#515A55',
-      tipHighlight: '#6F7A73',
-      ink: '#070908',
+      deepShadow: '#0F1515',
+      shadow: '#1C2626',
+      mid: '#2B3A39',
+      light: '#3E514F',
+      tipHighlight: '#546A67',
+      ink: '#080B0B',
       needleDensity: 0.88,
-      jaggedness: 1.15,
+      jaggedness: 1.04,
     },
     sage_conifer: {
-      deepShadow: '#181612',
-      shadow: '#312C24',
-      mid: '#4D463A',
-      light: '#6A6151',
-      tipHighlight: '#887F6C',
-      ink: '#0A0907',
+      deepShadow: '#141614',
+      shadow: '#242823',
+      mid: '#363C34',
+      light: '#4B5348',
+      tipHighlight: '#626C5E',
+      ink: '#0A0B09',
       needleDensity: 0.92,
-      jaggedness: 1.12,
+      jaggedness: 1.0,
     },
     emerald_pine: {
-      deepShadow: '#141512',
-      shadow: '#282A24',
-      mid: '#40443B',
-      light: '#5A5E52',
-      tipHighlight: '#787C6E',
-      ink: '#080907',
+      deepShadow: '#111613',
+      shadow: '#1F2822',
+      mid: '#303C34',
+      light: '#435348',
+      tipHighlight: '#596B5E',
+      ink: '#090B09',
       needleDensity: 0.9,
-      jaggedness: 1.2,
+      jaggedness: 1.06,
     },
   },
   winter_snow: {
     forest_pine: {
-      deepShadow: '#0E1315',
-      shadow: '#1D2729',
-      mid: '#2F3D3F',
-      light: '#455657',
-      tipHighlight: '#647677',
+      deepShadow: '#0E1416',
+      shadow: '#1B2528',
+      mid: '#2B393C',
+      light: '#3F5053',
+      tipHighlight: '#596D70',
       ink: '#080B0C',
       needleDensity: 0.92,
-      jaggedness: 1.12,
+      jaggedness: 1.02,
     },
     olive_pine: {
-      deepShadow: '#131611',
-      shadow: '#252B20',
-      mid: '#3B4232',
-      light: '#545D47',
-      tipHighlight: '#747D64',
-      ink: '#0A0C09',
+      deepShadow: '#121613',
+      shadow: '#212822',
+      mid: '#333C33',
+      light: '#495448',
+      tipHighlight: '#637062',
+      ink: '#090C0A',
       needleDensity: 0.94,
-      jaggedness: 1.14,
+      jaggedness: 1.04,
     },
     spruce_teal: {
       deepShadow: '#0D1517',
-      shadow: '#1B2A2E',
-      mid: '#2C4246',
-      light: '#435F62',
-      tipHighlight: '#638183',
+      shadow: '#19282B',
+      mid: '#283E42',
+      light: '#3C575B',
+      tipHighlight: '#567579',
       ink: '#070B0C',
       needleDensity: 0.9,
-      jaggedness: 1.14,
+      jaggedness: 1.04,
     },
     sage_conifer: {
-      deepShadow: '#111615',
-      shadow: '#222B29',
-      mid: '#364340',
-      light: '#4F605B',
-      tipHighlight: '#6E817A',
+      deepShadow: '#101615',
+      shadow: '#1F2927',
+      mid: '#313F3C',
+      light: '#475955',
+      tipHighlight: '#627671',
       ink: '#080B0A',
       needleDensity: 0.92,
-      jaggedness: 1.1,
+      jaggedness: 1.0,
     },
     emerald_pine: {
       deepShadow: '#0E1514',
-      shadow: '#1D2927',
-      mid: '#2F403C',
-      light: '#465B56',
-      tipHighlight: '#657C76',
+      shadow: '#1B2725',
+      mid: '#2B3C38',
+      light: '#3F5550',
+      tipHighlight: '#59716B',
       ink: '#080B0A',
       needleDensity: 0.92,
-      jaggedness: 1.16,
+      jaggedness: 1.06,
     },
   },
 };
@@ -1048,8 +1048,10 @@ interface BoughTip {
 }
 
 /**
- * Generates a jagged evergreen star-tier polygon with primary boughs,
- * lateral needle-tuft sub-spikes along each flank, and deep inner crevices.
+ * Generates an organic conifer bough tier with 4 control points per bough:
+ * [valley, leftShoulder, tip, rightShoulder]. When traced with quadratic curves,
+ * each bough forms a rounded, naturally tapering spruce/pine frond rather than
+ * chaotic polygonal spikes.
  */
 function buildPineTierGeometry(
   tierRadius: number,
@@ -1064,71 +1066,33 @@ function buildPineTierGeometry(
   const baseOffset = rng() * step;
 
   for (let i = 0; i < boughCount; i++) {
-    const angle = baseOffset + i * step + (rng() - 0.5) * step * 0.24;
-    const tipR = tierRadius * (0.86 + rng() * 0.2) * (1 - thinFactor * (rng() * 0.14));
-    const notchDepth = (0.54 + rng() * 0.12) * (1 - thinFactor * 0.14);
-    const notchAngleL = angle - step * (0.46 + (rng() - 0.5) * 0.06);
-    const subAngleL1 = angle - step * 0.29;
-    const subAngleL2 = angle - step * 0.14;
-    const subAngleR1 = angle + step * 0.14;
-    const subAngleR2 = angle + step * 0.29;
+    const angle = baseOffset + i * step + (rng() - 0.5) * step * 0.2;
+    const tipR = tierRadius * (0.9 + rng() * 0.14) * (1 - thinFactor * (rng() * 0.1));
+    const valleyDepth =
+      (0.68 + rng() * 0.1) * (1 - (jaggedness - 0.95) * 0.12 - thinFactor * 0.1);
+    const valleyAngle = angle - step * (0.48 + (rng() - 0.5) * 0.05);
+    const shoulderRadius = tipR * (0.86 + rng() * 0.06);
 
-    const jag = jaggedness;
-    const notchR = tierRadius * notchDepth;
-    const flankOuter = tipR * (0.76 + rng() * 0.08 * jag) * (1 - thinFactor * 0.06);
-    const flankInner = tipR * (0.64 + rng() * 0.06 * jag) * (1 - thinFactor * 0.08);
-    const shoulderSpike = tipR * (0.85 + rng() * 0.08 * jag);
-
-    // Valley entering this bough
+    // 0: inner valley between adjacent boughs
     points.push({
-      x: Math.cos(notchAngleL) * notchR,
-      y: Math.sin(notchAngleL) * notchR,
+      x: Math.cos(valleyAngle) * tierRadius * valleyDepth,
+      y: Math.sin(valleyAngle) * tierRadius * valleyDepth,
     });
-    // Left lower flank tuft
+    // 1: left bough shoulder control point
     points.push({
-      x: Math.cos(subAngleL1) * flankOuter,
-      y: Math.sin(subAngleL1) * flankOuter,
+      x: Math.cos(angle - step * 0.23) * shoulderRadius,
+      y: Math.sin(angle - step * 0.23) * shoulderRadius,
     });
-    // Left mid indentation + sub-spike
-    points.push({
-      x: Math.cos(subAngleL1 + step * 0.06) * flankInner,
-      y: Math.sin(subAngleL1 + step * 0.06) * flankInner,
-    });
-    points.push({
-      x: Math.cos(subAngleL2) * shoulderSpike,
-      y: Math.sin(subAngleL2) * shoulderSpike,
-    });
-    // Left upper mini-notch
-    points.push({
-      x: Math.cos(angle - step * 0.06) * (tipR * 0.8),
-      y: Math.sin(angle - step * 0.06) * (tipR * 0.8),
-    });
-
-    // Primary pointed frond tip
+    // 2: tapering conifer frond apex
     points.push({
       x: Math.cos(angle) * tipR,
       y: Math.sin(angle) * tipR,
     });
     tips.push({ angle, radius: tipR });
-
-    // Right upper mini-notch
+    // 3: right bough shoulder control point
     points.push({
-      x: Math.cos(angle + step * 0.06) * (tipR * 0.8),
-      y: Math.sin(angle + step * 0.06) * (tipR * 0.8),
-    });
-    // Right shoulder spike
-    points.push({
-      x: Math.cos(subAngleR1) * shoulderSpike,
-      y: Math.sin(subAngleR1) * shoulderSpike,
-    });
-    // Right mid indentation + lower flank tuft
-    points.push({
-      x: Math.cos(subAngleR1 + step * 0.07) * flankInner,
-      y: Math.sin(subAngleR1 + step * 0.07) * flankInner,
-    });
-    points.push({
-      x: Math.cos(subAngleR2) * flankOuter,
-      y: Math.sin(subAngleR2) * flankOuter,
+      x: Math.cos(angle + step * 0.23) * shoulderRadius,
+      y: Math.sin(angle + step * 0.23) * shoulderRadius,
     });
   }
 
@@ -1137,6 +1101,21 @@ function buildPineTierGeometry(
 
 function tracePolygonPath(ctx: CanvasRenderingContext2D, points: FrondPoint[]): void {
   if (points.length === 0) return;
+  if (points.length % 4 === 0) {
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 0; i < points.length; i += 4) {
+      const leftCtrl = points[i + 1];
+      const tip = points[i + 2];
+      const rightCtrl = points[i + 3];
+      const nextValley = points[(i + 4) % points.length];
+      ctx.quadraticCurveTo(leftCtrl.x, leftCtrl.y, tip.x, tip.y);
+      ctx.quadraticCurveTo(rightCtrl.x, rightCtrl.y, nextValley.x, nextValley.y);
+    }
+    ctx.closePath();
+    return;
+  }
+
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
   for (let i = 1; i < points.length; i++) {
@@ -1146,7 +1125,7 @@ function tracePolygonPath(ctx: CanvasRenderingContext2D, points: FrondPoint[]): 
 }
 
 /**
- * Paints the jagged snow apex star crowning a snowy pine spire.
+ * Paints the sculpted snow apex rosette crowning a snowy conifer spire.
  */
 function renderSnowCrownStar(
   ctx: CanvasRenderingContext2D,
@@ -1155,23 +1134,34 @@ function renderSnowCrownStar(
   scale: number,
   rng: () => number
 ): void {
-  const spikeCount = 5;
-  const crownPts: FrondPoint[] = [];
-  const baseRot = rng() * Math.PI * 2;
+  const lobeCount = 5;
   const outerR = Math.max(2.6, tierRadius * 0.34 * scale);
-  const innerR = outerR * 0.48;
-  for (let i = 0; i < spikeCount * 2; i++) {
+  const innerR = outerR * 0.62;
+  const baseRot = rng() * Math.PI * 2;
+  const pts: FrondPoint[] = [];
+  for (let i = 0; i < lobeCount * 2; i++) {
     const r =
       i % 2 === 0
-        ? outerR * (0.85 + rng() * 0.25)
-        : innerR * (0.85 + rng() * 0.25);
-    const a = baseRot + (i * Math.PI) / spikeCount;
-    crownPts.push({
+        ? outerR * (0.9 + rng() * 0.16)
+        : innerR * (0.9 + rng() * 0.14);
+    const a = baseRot + (i * Math.PI) / lobeCount;
+    pts.push({
       x: Math.cos(a) * r - canopyRadius * 0.008,
       y: Math.sin(a) * r - canopyRadius * 0.014,
     });
   }
-  tracePolygonPath(ctx, crownPts);
+
+  ctx.beginPath();
+  const firstMidX = (pts[pts.length - 1].x + pts[0].x) * 0.5;
+  const firstMidY = (pts[pts.length - 1].y + pts[0].y) * 0.5;
+  ctx.moveTo(firstMidX, firstMidY);
+  for (let i = 0; i < pts.length; i++) {
+    const curr = pts[i];
+    const next = pts[(i + 1) % pts.length];
+    ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
+  }
+  ctx.closePath();
+
   const capGrad = ctx.createRadialGradient(
     -outerR * 0.2,
     -outerR * 0.2,
@@ -1184,18 +1174,18 @@ function renderSnowCrownStar(
   capGrad.addColorStop(0.65, '#C8D8E6');
   capGrad.addColorStop(1, '#849BB1');
   ctx.fillStyle = capGrad;
-  ctx.strokeStyle = 'rgba(11, 16, 22, 0.72)';
-  ctx.lineWidth = Math.max(0.75, canopyRadius * 0.011);
+  ctx.strokeStyle = 'rgba(11, 16, 22, 0.55)';
+  ctx.lineWidth = Math.max(0.7, canopyRadius * 0.01);
   ctx.fill();
   ctx.stroke();
 }
 
 /**
  * Paints a sculpted snow mantle tier for `almost_full` or `full` snow coverage:
- * - `full`: completely covers the conifer tier polygon with layered glacier-blue shadows,
- *   crisp snow crests, radial ridge strokes, and dark slate ink contour.
+ * - `full`: completely covers the conifer tier contour with layered glacier-blue shadows,
+ *   crisp snow crests, radial ridge strokes, and slate contour.
  * - `almost_full`: envelops ~90% of the conifer tier in a cohesive snow blanket while pulling
- *   back selectively on ~15-22% of lower/outer needle tips so dark evergreen spires still peek out.
+ *   back selectively on ~15-22% of lower/outer needle tips so dark evergreen boughs peek out.
  */
 function renderBlanketedSnowTier(
   ctx: CanvasRenderingContext2D,
@@ -1213,9 +1203,7 @@ function renderBlanketedSnowTier(
   let snowPoints = points;
 
   if (snowCover === 'almost_full') {
-    // 11 vertices per bough (valley + 4 left + tip + 4 right). Pull back a small fraction of
-    // outer tips/flanks on lower tiers so dark winter needles remain subtly visible at the fringe.
-    const vertsPerBough = 11;
+    const vertsPerBough = 4;
     const exposedChance = tierIdx === 0 ? 0.24 : tierIdx < tierCount - 1 ? 0.16 : 0.06;
     const exposedBoughs: boolean[] = [];
     for (let b = 0; b < boughCount; b++) {
@@ -1228,14 +1216,12 @@ function renderBlanketedSnowTier(
       const boughIdx = Math.floor(idx / vertsPerBough);
       const localIdx = idx % vertsPerBough;
       const isExposedBough = exposedBoughs[boughIdx] === true;
-      // Vertex 5 is the primary outer tip; 3,4,6,7 are upper shoulders.
       let shrink = 0.94 + rng() * 0.04;
       if (isExposedBough) {
-        if (localIdx === 5) shrink = 0.68 + rng() * 0.1;
-        else if (localIdx >= 3 && localIdx <= 7) shrink = 0.78 + rng() * 0.08;
+        if (localIdx === 2) shrink = 0.68 + rng() * 0.09;
+        else if (localIdx === 1 || localIdx === 3) shrink = 0.78 + rng() * 0.08;
         else shrink = 0.88 + rng() * 0.06;
       } else if (localIdx === 0) {
-        // Slightly fuller valley bridging between snow-laden boughs
         shrink = 0.96;
       }
       return {
@@ -1245,12 +1231,11 @@ function renderBlanketedSnowTier(
     });
   }
 
-  // Inter-tier cool ice-blue drop shadow for full snow trees (almost_full already sits on shadowed pine)
   if (snowCover === 'full' && tierIdx > 0) {
     ctx.save();
-    ctx.translate(-canopyRadius * 0.025, canopyRadius * 0.045);
+    ctx.translate(-canopyRadius * 0.024, canopyRadius * 0.04);
     tracePolygonPath(ctx, snowPoints);
-    ctx.fillStyle = 'rgba(20, 36, 52, 0.44)';
+    ctx.fillStyle = 'rgba(20, 36, 52, 0.36)';
     ctx.fill();
     ctx.restore();
   }
@@ -1284,38 +1269,37 @@ function renderBlanketedSnowTier(
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Clipped cool valley ribs & luminous sunlit crest ridges
   ctx.save();
   tracePolygonPath(ctx, snowPoints);
   ctx.clip();
 
   for (const tip of tips) {
     const ribAngle = tip.angle + Math.PI / boughCount;
-    ctx.strokeStyle = 'rgba(62, 86, 110, 0.42)';
-    ctx.lineWidth = Math.max(0.85, canopyRadius * 0.015);
+    ctx.strokeStyle = 'rgba(62, 86, 110, 0.32)';
+    ctx.lineWidth = Math.max(0.85, canopyRadius * 0.014);
     ctx.beginPath();
     ctx.moveTo(
-      Math.cos(ribAngle) * tierRadius * 0.24,
-      Math.sin(ribAngle) * tierRadius * 0.24
+      Math.cos(ribAngle) * tierRadius * 0.28,
+      Math.sin(ribAngle) * tierRadius * 0.28
     );
     ctx.lineTo(
-      Math.cos(ribAngle) * tierRadius * 0.74,
-      Math.sin(ribAngle) * tierRadius * 0.74
+      Math.cos(ribAngle) * tierRadius * 0.72,
+      Math.sin(ribAngle) * tierRadius * 0.72
     );
     ctx.stroke();
 
     const isLit = Math.cos(tip.angle + Math.PI * 0.65) > -0.25;
     ctx.strokeStyle = isLit
-      ? `rgba(255, 255, 255, ${0.42 + tierNorm * 0.28})`
-      : 'rgba(218, 232, 244, 0.34)';
+      ? `rgba(255, 255, 255, ${0.38 + tierNorm * 0.26})`
+      : 'rgba(218, 232, 244, 0.28)';
     ctx.lineWidth = Math.max(0.85, canopyRadius * 0.014);
     ctx.lineCap = 'round';
 
-    const ridgeCount = canopyRadius >= 65 ? 3 : 2;
+    const ridgeCount = canopyRadius >= 65 ? 2 : 1;
     for (let s = 0; s < ridgeCount; s++) {
-      const fanAngle = tip.angle + (rng() - 0.5) * 0.16;
-      const r0 = tip.radius * (0.42 + rng() * 0.16);
-      const r1 = tip.radius * (0.8 + rng() * 0.1);
+      const fanAngle = tip.angle + (s === 0 ? 0 : (rng() - 0.5) * 0.1);
+      const r0 = tip.radius * (0.44 + rng() * 0.14);
+      const r1 = tip.radius * (0.78 + rng() * 0.08);
       ctx.beginPath();
       ctx.moveTo(Math.cos(fanAngle) * r0, Math.sin(fanAngle) * r0);
       ctx.lineTo(Math.cos(fanAngle) * r1, Math.sin(fanAngle) * r1);
@@ -1326,12 +1310,16 @@ function renderBlanketedSnowTier(
 
   tracePolygonPath(ctx, snowPoints);
   ctx.lineJoin = 'round';
-  ctx.lineWidth =
-    snowCover === 'full'
-      ? Math.max(1.1, Math.min(2.0, canopyRadius * 0.02))
-      : Math.max(0.85, canopyRadius * 0.012);
+  const isBaseTier = tierIdx === 0;
+  ctx.lineWidth = isBaseTier
+    ? Math.max(1.1, Math.min(1.85, canopyRadius * 0.018))
+    : Math.max(0.8, canopyRadius * 0.011);
   ctx.strokeStyle =
-    snowCover === 'full' ? '#101B24' : 'rgba(11, 18, 25, 0.74)';
+    snowCover === 'full'
+      ? isBaseTier
+        ? '#101B24'
+        : 'rgba(16, 27, 36, 0.42)'
+      : 'rgba(11, 18, 25, 0.56)';
   ctx.stroke();
 
   if (tierIdx === tierCount - 1) {
@@ -1339,14 +1327,14 @@ function renderBlanketedSnowTier(
       ctx,
       canopyRadius,
       tierRadius,
-      snowCover === 'full' ? 1.25 : 1.18,
+      snowCover === 'full' ? 1.2 : 1.12,
       rng
     );
   }
 }
 
 /**
- * Paints jagged, needle-clinging snow drifts resting along pine bough spines
+ * Paints smooth, scalloped snow cushions clinging along conifer bough spines
  * for `partial` and `heavy` snow coverage levels.
  */
 function renderTierSnowPatches(
@@ -1368,13 +1356,12 @@ function renderTierSnowPatches(
         ? 0.78
         : 0.94
     : tierIdx === 0
-      ? 0.26
+      ? 0.28
       : tierIdx < tierCount - 1
         ? 0.48
         : 0.68;
 
   for (const tip of tips) {
-    // Windward bias toward upper/left quadrant while preserving natural variation
     const windDot = Math.cos(tip.angle + Math.PI * 0.65);
     const maxChance = isHeavy ? 0.97 : 0.86;
     const minChance = isHeavy ? 0.44 : 0.14;
@@ -1384,53 +1371,30 @@ function renderTierSnowPatches(
     );
     if (rng() > localChance) continue;
 
-    const rOuter = tip.radius * ((isHeavy ? 0.9 : 0.86) + rng() * 0.08);
-    const rInner = tip.radius * ((isHeavy ? 0.36 : 0.48) + rng() * 0.16);
+    const rOuter = tip.radius * ((isHeavy ? 0.88 : 0.84) + rng() * 0.06);
+    const rInner = tip.radius * ((isHeavy ? 0.36 : 0.48) + rng() * 0.14);
     const halfSpread =
-      ((isHeavy ? 0.12 : 0.085) + rng() * 0.05) * (1 - tierNorm * 0.12);
-    const skew = (rng() - 0.5) * 0.03;
+      ((isHeavy ? 0.13 : 0.095) + rng() * 0.04) * (1 - tierNorm * 0.1);
+    const skew = (rng() - 0.5) * 0.025;
 
     const aL = tip.angle - halfSpread + skew;
     const aR = tip.angle + halfSpread + skew;
-    const rShoulder = rInner + (rOuter - rInner) * 0.48;
-    const rFlank = rInner + (rOuter - rInner) * 0.74;
+    const rMid = rInner + (rOuter - rInner) * 0.55;
 
-    const tipX = Math.cos(tip.angle + skew * 0.5) * rOuter;
-    const tipY = Math.sin(tip.angle + skew * 0.5) * rOuter - 0.6;
     const baseX = Math.cos(tip.angle) * rInner;
     const baseY = Math.sin(tip.angle) * rInner - 0.4;
+    const tipX = Math.cos(tip.angle + skew * 0.4) * rOuter;
+    const tipY = Math.sin(tip.angle + skew * 0.4) * rOuter - 0.6;
+    const leftX = Math.cos(aL) * rMid;
+    const leftY = Math.sin(aL) * rMid - 0.5;
+    const rightX = Math.cos(aR) * rMid;
+    const rightY = Math.sin(aR) * rMid - 0.5;
 
-    // Jagged multi-vertex silhouette hugging needle tufts instead of wide rounded petals
-    const patchPts: FrondPoint[] = [
-      { x: baseX, y: baseY },
-      {
-        x: Math.cos(aL) * rShoulder,
-        y: Math.sin(aL) * rShoulder - 0.4,
-      },
-      {
-        x: Math.cos(tip.angle - halfSpread * 0.45) * (rShoulder * 1.05),
-        y: Math.sin(tip.angle - halfSpread * 0.45) * (rShoulder * 1.05) - 0.5,
-      },
-      {
-        x: Math.cos(tip.angle - halfSpread * 0.72) * rFlank,
-        y: Math.sin(tip.angle - halfSpread * 0.72) * rFlank - 0.5,
-      },
-      { x: tipX, y: tipY },
-      {
-        x: Math.cos(tip.angle + halfSpread * 0.68) * (rFlank * 0.96),
-        y: Math.sin(tip.angle + halfSpread * 0.68) * (rFlank * 0.96) - 0.5,
-      },
-      {
-        x: Math.cos(tip.angle + halfSpread * 0.42) * (rShoulder * 1.03),
-        y: Math.sin(tip.angle + halfSpread * 0.42) * (rShoulder * 1.03) - 0.5,
-      },
-      {
-        x: Math.cos(aR) * rShoulder,
-        y: Math.sin(aR) * rShoulder - 0.4,
-      },
-    ];
-
-    tracePolygonPath(ctx, patchPts);
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY);
+    ctx.quadraticCurveTo(leftX, leftY, tipX, tipY);
+    ctx.quadraticCurveTo(rightX, rightY, baseX, baseY);
+    ctx.closePath();
 
     const grad = ctx.createLinearGradient(baseX, baseY, tipX, tipY);
     grad.addColorStop(0, '#859DB2');
@@ -1440,18 +1404,17 @@ function renderTierSnowPatches(
     ctx.fill();
 
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(0.7, canopyRadius * 0.01);
-    ctx.strokeStyle = 'rgba(11, 16, 22, 0.66)';
+    ctx.lineWidth = Math.max(0.65, canopyRadius * 0.009);
+    ctx.strokeStyle = 'rgba(11, 16, 22, 0.48)';
     ctx.stroke();
 
-    // Occasional smaller snow fleck on side needle tuft
-    if (rng() < (isHeavy ? 0.68 : 0.4)) {
+    if (rng() < (isHeavy ? 0.6 : 0.35)) {
       const sideSign = rng() < 0.5 ? -1 : 1;
       const fleckAngle = tip.angle + sideSign * (halfSpread * 1.45);
       const fleckR0 = tip.radius * 0.6;
-      const fleckR1 = tip.radius * 0.82;
+      const fleckR1 = tip.radius * 0.8;
       ctx.strokeStyle = '#DCE8F2';
-      ctx.lineWidth = Math.max(1.0, canopyRadius * (isHeavy ? 0.018 : 0.015));
+      ctx.lineWidth = Math.max(1.0, canopyRadius * (isHeavy ? 0.017 : 0.014));
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(
@@ -1466,15 +1429,14 @@ function renderTierSnowPatches(
     }
   }
 
-  // Asymmetric jagged star snow tuft crowning the top pine spire
   if (tierIdx === tierCount - 1) {
     renderSnowCrownStar(ctx, canopyRadius, tierRadius, isHeavy ? 1.15 : 1.0, rng);
   }
 }
 
 /**
- * Renders a layered hand-inked top-down conifer canopy supporting Spring (brighter new-growth tips),
- * Summer, Autumn, Winter (sparse foliaged with protruding bare twigs), Winter Snow, and Winter Bare.
+ * Renders a layered organic top-down conifer canopy supporting Spring, Summer,
+ * Autumn, Winter, Winter Snow (4 cover levels), and Winter Bare.
  * Expects ctx centered at (0, 0).
  */
 export function renderPineCanopy(
@@ -1508,33 +1470,31 @@ export function renderPineCanopy(
 
   ctx.save();
 
-  // Larger canopies use 5 tiers; smaller saplings use 4 tiers
   const tierCount = canopyRadius >= 58 ? 5 : 4;
   const tierScaleRatios =
-    tierCount === 5 ? [1.0, 0.78, 0.56, 0.36, 0.2] : [1.0, 0.73, 0.47, 0.24];
+    tierCount === 5 ? [1.0, 0.8, 0.6, 0.4, 0.22] : [1.0, 0.74, 0.48, 0.25];
   const boughCounts =
-    tierCount === 5 ? [15, 13, 11, 9, 7] : [13, 11, 8, 6];
-  const thinFactor = isWinter ? 0.45 : season === 'autumn' ? 0.16 : 0;
+    tierCount === 5 ? [12, 10, 8, 6, 5] : [10, 8, 6, 5];
+  const thinFactor = isWinter ? 0.36 : season === 'autumn' ? 0.14 : 0;
 
   const fullSnowBlanket = isSnowy && snowCover === 'full';
   const almostFullSnow = isSnowy && snowCover === 'almost_full';
 
-  // Deterministic angles for exposed dead branches in autumn / winter (omitted on 100% snow-covered trees)
   const exposedBranchAngles: number[] = [];
   if (!fullSnowBlanket && (season === 'autumn' || isWinter)) {
     const branchClusterCount = almostFullSnow
       ? 2
       : isWinter
         ? canopyRadius >= 60
-          ? 5
-          : 4
+          ? 4
+          : 3
         : canopyRadius >= 65
           ? 2
           : 1;
     const baseTwigAngle = rng() * Math.PI * 2;
     for (let b = 0; b < branchClusterCount; b++) {
       exposedBranchAngles.push(
-        baseTwigAngle + b * ((Math.PI * 2) / branchClusterCount) + (rng() - 0.5) * 0.55
+        baseTwigAngle + b * ((Math.PI * 2) / branchClusterCount) + (rng() - 0.5) * 0.5
       );
     }
   }
@@ -1542,14 +1502,13 @@ export function renderPineCanopy(
   const branchInsertTier = tierCount === 5 ? 2 : 1;
 
   for (let tierIdx = 0; tierIdx < tierCount; tierIdx++) {
-    // Draw protruding dead wooden branches tucked between lower & upper foliage tiers
     if (exposedBranchAngles.length > 0 && tierIdx === branchInsertTier) {
       renderProtrudingDeadBranches(
         ctx,
         canopyRadius,
         exposedBranchAngles,
         0.18,
-        isWinter ? 0.39 : 0.31,
+        isWinter ? 0.37 : 0.29,
         rng
       );
     }
@@ -1557,17 +1516,16 @@ export function renderPineCanopy(
     const ratio = tierScaleRatios[tierIdx];
     const tierRadius = canopyRadius * ratio;
     const boughCount = boughCounts[tierIdx];
-    const tierNorm = tierIdx / Math.max(1, tierCount - 1); // 0 = base, 1 = top crown
+    const tierNorm = tierIdx / Math.max(1, tierCount - 1);
 
     const { points, tips } = buildPineTierGeometry(
       tierRadius,
       boughCount,
       palette.jaggedness,
-      fullSnowBlanket ? 0.12 : thinFactor,
+      fullSnowBlanket ? 0.1 : thinFactor,
       rng
     );
 
-    // Slight upper-tier offset toward sun/height for organic 3D parallax
     const tierOffsetX = (tierNorm - 0.1) * canopyRadius * 0.015;
     const tierOffsetY = -tierNorm * canopyRadius * 0.025;
 
@@ -1591,17 +1549,16 @@ export function renderPineCanopy(
       continue;
     }
 
-    // Inter-tier soft drop shadow onto the boughs underneath
+    // Soft inter-tier shadow onto underlying boughs creates natural conifer canopy depth
     if (tierIdx > 0) {
       ctx.save();
-      ctx.translate(-canopyRadius * 0.025, canopyRadius * 0.045);
+      ctx.translate(-canopyRadius * 0.022, canopyRadius * 0.038);
       tracePolygonPath(ctx, points);
-      ctx.fillStyle = hexToRgba(palette.deepShadow, 0.62);
+      ctx.fillStyle = hexToRgba(palette.deepShadow, 0.52);
       ctx.fill();
       ctx.restore();
     }
 
-    // Main tier body gradient (spring accents brighter outer bough tips while preserving summer depth)
     tracePolygonPath(ctx, points);
     const tierGrad = ctx.createRadialGradient(
       -tierRadius * 0.14,
@@ -1615,19 +1572,19 @@ export function renderPineCanopy(
       if (tierIdx === 0) {
         tierGrad.addColorStop(0, palette.deepShadow);
         tierGrad.addColorStop(0.55, palette.shadow);
-        tierGrad.addColorStop(0.78, palette.mid);
-        tierGrad.addColorStop(0.91, palette.light);
+        tierGrad.addColorStop(0.8, palette.mid);
+        tierGrad.addColorStop(0.92, palette.light);
         tierGrad.addColorStop(1, palette.tipHighlight);
       } else if (tierIdx < tierCount - 1) {
         tierGrad.addColorStop(0, palette.shadow);
-        tierGrad.addColorStop(0.42, palette.mid);
-        tierGrad.addColorStop(0.76, palette.light);
-        tierGrad.addColorStop(0.92, palette.tipHighlight);
+        tierGrad.addColorStop(0.44, palette.mid);
+        tierGrad.addColorStop(0.78, palette.light);
+        tierGrad.addColorStop(0.94, palette.tipHighlight);
         tierGrad.addColorStop(1, palette.tipHighlight);
       } else {
         tierGrad.addColorStop(0, palette.mid);
-        tierGrad.addColorStop(0.45, palette.light);
-        tierGrad.addColorStop(0.85, palette.tipHighlight);
+        tierGrad.addColorStop(0.48, palette.light);
+        tierGrad.addColorStop(0.86, palette.tipHighlight);
         tierGrad.addColorStop(1, palette.tipHighlight);
       }
     } else if (tierIdx === 0) {
@@ -1637,11 +1594,10 @@ export function renderPineCanopy(
       tierGrad.addColorStop(1, palette.light);
     } else if (tierIdx < tierCount - 1) {
       tierGrad.addColorStop(0, palette.shadow);
-      tierGrad.addColorStop(0.45, palette.mid);
-      tierGrad.addColorStop(0.82, palette.light);
+      tierGrad.addColorStop(0.48, palette.mid);
+      tierGrad.addColorStop(0.84, palette.light);
       tierGrad.addColorStop(1, palette.tipHighlight);
     } else {
-      // Crown spire catches the highest light
       tierGrad.addColorStop(0, palette.mid);
       tierGrad.addColorStop(0.55, palette.light);
       tierGrad.addColorStop(1, palette.tipHighlight);
@@ -1649,41 +1605,39 @@ export function renderPineCanopy(
     ctx.fillStyle = tierGrad;
     ctx.fill();
 
-    // Clip inside tier to paint radial needle brush strokes & spine highlights
+    // Subtle bough crease ribs and gentle spine highlights (no noisy crosshatching)
     ctx.save();
     tracePolygonPath(ctx, points);
     ctx.clip();
 
     const strokesPerTip = Math.max(
-      3,
-      Math.round((canopyRadius >= 65 ? 5 : 3) * palette.needleDensity)
+      2,
+      Math.round((canopyRadius >= 65 ? 3 : 2) * palette.needleDensity)
     );
 
     for (const tip of tips) {
-      // Dark rib shadow crease between adjacent boughs
       const ribAngle = tip.angle + Math.PI / boughCount;
-      ctx.strokeStyle = hexToRgba(palette.deepShadow, 0.55);
-      ctx.lineWidth = Math.max(0.8, canopyRadius * 0.014);
+      ctx.strokeStyle = hexToRgba(palette.deepShadow, 0.38);
+      ctx.lineWidth = Math.max(0.8, canopyRadius * 0.013);
       ctx.beginPath();
-      ctx.moveTo(Math.cos(ribAngle) * tierRadius * 0.25, Math.sin(ribAngle) * tierRadius * 0.25);
+      ctx.moveTo(Math.cos(ribAngle) * tierRadius * 0.28, Math.sin(ribAngle) * tierRadius * 0.28);
       ctx.lineTo(Math.cos(ribAngle) * tierRadius * 0.72, Math.sin(ribAngle) * tierRadius * 0.72);
       ctx.stroke();
 
-      // Sunlit needle highlight streaks along each bough tip
       const isLitQuadrant = Math.cos(tip.angle + Math.PI * 0.65) > -0.25;
       const strokeHex =
         season === 'spring' || tierIdx >= tierCount - 2 || isLitQuadrant
           ? palette.tipHighlight
           : palette.light;
-      const strokeAlpha = season === 'spring' ? 0.42 + tierNorm * 0.34 : 0.28 + tierNorm * 0.34;
+      const strokeAlpha = season === 'spring' ? 0.34 + tierNorm * 0.28 : 0.24 + tierNorm * 0.26;
       ctx.strokeStyle = hexToRgba(strokeHex, strokeAlpha);
-      ctx.lineWidth = Math.max(0.75, canopyRadius * 0.012);
+      ctx.lineWidth = Math.max(0.75, canopyRadius * 0.011);
       ctx.lineCap = 'round';
 
       for (let s = 0; s < strokesPerTip; s++) {
-        const fanAngle = tip.angle + (rng() - 0.5) * 0.22;
-        const innerR = tip.radius * (season === 'spring' ? 0.52 + rng() * 0.18 : 0.42 + rng() * 0.2);
-        const outerR = tip.radius * (0.88 + rng() * 0.12);
+        const fanAngle = tip.angle + (s === 0 ? 0 : (rng() - 0.5) * 0.11);
+        const innerR = tip.radius * (season === 'spring' ? 0.54 + rng() * 0.16 : 0.46 + rng() * 0.18);
+        const outerR = tip.radius * (0.86 + rng() * 0.1);
         ctx.beginPath();
         ctx.moveTo(Math.cos(fanAngle) * innerR, Math.sin(fanAngle) * innerR);
         ctx.lineTo(Math.cos(fanAngle) * outerR, Math.sin(fanAngle) * outerR);
@@ -1693,14 +1647,18 @@ export function renderPineCanopy(
 
     ctx.restore();
 
-    // Hand-inked crisp silhouette contour around every tier
+    // Outer tier gets clear ink rim; upper tiers use restrained contour to prevent ring clutter
     tracePolygonPath(ctx, points);
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(1.15, Math.min(2.1, canopyRadius * 0.022));
-    ctx.strokeStyle = palette.ink;
+    if (tierIdx === 0) {
+      ctx.lineWidth = Math.max(1.1, Math.min(1.9, canopyRadius * 0.02));
+      ctx.strokeStyle = hexToRgba(palette.ink, 0.78);
+    } else {
+      ctx.lineWidth = Math.max(0.85, Math.min(1.4, canopyRadius * 0.014));
+      ctx.strokeStyle = hexToRgba(palette.ink, 0.36);
+    }
     ctx.stroke();
 
-    // Sculpted snow drifts resting atop the boughs in snowy winter
     if (isSnowy) {
       if (almostFullSnow) {
         renderBlanketedSnowTier(
@@ -1732,24 +1690,22 @@ export function renderPineCanopy(
     ctx.restore();
   }
 
-  // In harsh winter, draw 1-2 smaller exposed twigs near the upper crown too
   if (!fullSnowBlanket && !almostFullSnow && isWinter && exposedBranchAngles.length > 0) {
     renderProtrudingDeadBranches(
       ctx,
       canopyRadius,
       exposedBranchAngles.slice(0, 2),
       0.16,
-      0.34,
+      0.32,
       rng
     );
   }
 
-  // Tiny center rosette bud on the very top of the pine spire (skipped when snow cap sits on apex)
   if (!isSnowy) {
-    const crownDotR = Math.max(2.2, canopyRadius * 0.036);
+    const crownDotR = Math.max(2.0, canopyRadius * 0.032);
     ctx.fillStyle = palette.tipHighlight;
-    ctx.strokeStyle = palette.ink;
-    ctx.lineWidth = Math.max(0.9, canopyRadius * 0.014);
+    ctx.strokeStyle = hexToRgba(palette.ink, 0.62);
+    ctx.lineWidth = Math.max(0.8, canopyRadius * 0.012);
     ctx.beginPath();
     ctx.arc(0, -canopyRadius * 0.02, crownDotR, 0, Math.PI * 2);
     ctx.fill();

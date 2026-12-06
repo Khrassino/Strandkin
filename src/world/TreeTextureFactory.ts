@@ -90,7 +90,7 @@ export class TreeTextureFactory {
     const bucket = this.resolveCanopyBucket(tree);
     const bush = isBush(tree);
     const snowCover = this.resolveSnowCover(tree, season);
-    const logicalSize = Math.ceil(bucket * (bush ? 2.4 : 2.45));
+    const logicalSize = Math.ceil(bucket * (bush ? 2.5 : 2.7));
     const tex = this.scene.textures.createCanvas(
       key,
       logicalSize * TREE_BAKE_SCALE,
@@ -231,7 +231,7 @@ export class TreeTextureFactory {
 
     const bucket = this.resolveCanopyBucket(tree);
     const snowCover = this.resolveSnowCover(tree, season);
-    const logicalSize = Math.ceil(bucket * 2.1);
+    const logicalSize = Math.ceil(bucket * 2.15);
     const tex = this.scene.textures.createCanvas(
       key,
       logicalSize * TREE_BAKE_SCALE,
@@ -249,20 +249,114 @@ export class TreeTextureFactory {
       ctx.save();
       ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
       ctx.translate(logicalSize / 2, logicalSize / 2);
-      ctx.fillStyle =
-        season === 'winter_snow' && snowCover === 'full'
-          ? '#D0E0ED'
-          : season === 'winter_snow' && snowCover === 'almost_full'
-            ? '#B4C7D7'
-            : palette.mid;
+
+      // Soft ground contact shadow in LOD so dense forest retains depth
+      const shadowGrad = ctx.createRadialGradient(
+        -bucket * 0.04,
+        bucket * 0.06,
+        bucket * 0.2,
+        -bucket * 0.04,
+        bucket * 0.06,
+        bucket * 1.06
+      );
+      shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.38)');
+      shadowGrad.addColorStop(0.75, 'rgba(0, 0, 0, 0.16)');
+      shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = shadowGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, bucket, 0, Math.PI * 2);
+      ctx.arc(-bucket * 0.04, bucket * 0.06, bucket * 1.06, 0, Math.PI * 2);
       ctx.fill();
+
+      const grad = ctx.createRadialGradient(
+        -bucket * 0.16,
+        -bucket * 0.16,
+        bucket * 0.08,
+        0,
+        0,
+        bucket * 1.02
+      );
+      if (season === 'winter_snow' && snowCover === 'full') {
+        grad.addColorStop(0, '#EAF2F9');
+        grad.addColorStop(0.55, '#BFD2E2');
+        grad.addColorStop(1, '#7992A8');
+      } else if (season === 'winter_snow' && snowCover === 'almost_full') {
+        grad.addColorStop(0, '#DCE8F2');
+        grad.addColorStop(0.58, '#9EB4C7');
+        grad.addColorStop(1, palette.shadow);
+      } else {
+        grad.addColorStop(0, palette.light);
+        grad.addColorStop(0.55, palette.mid);
+        grad.addColorStop(1, palette.shadow);
+      }
+
+      // Simplified 9-frond conifer silhouette so LOD blends cleanly with HD crowns
+      const fronds = 9;
+      const traceConiferSilhouette = (rScale: number) => {
+        const outerR = bucket * 0.98 * rScale;
+        const innerR = bucket * 0.56 * rScale;
+        ctx.beginPath();
+        for (let i = 0; i < fronds; i++) {
+          const aMid = (i / fronds) * Math.PI * 2;
+          const aNext = ((i + 1) / fronds) * Math.PI * 2;
+          const aTip = (aMid + aNext) * 0.5;
+          const vx = Math.cos(aMid) * innerR;
+          const vy = Math.sin(aMid) * innerR;
+          const tx = Math.cos(aTip) * outerR;
+          const ty = Math.sin(aTip) * outerR;
+          const c1x = Math.cos(aMid + (aTip - aMid) * 0.55) * outerR * 0.84;
+          const c1y = Math.sin(aMid + (aTip - aMid) * 0.55) * outerR * 0.84;
+          const c2x = Math.cos(aNext - (aNext - aTip) * 0.55) * outerR * 0.84;
+          const c2y = Math.sin(aNext - (aNext - aTip) * 0.55) * outerR * 0.84;
+          const nx = Math.cos(aNext) * innerR;
+          const ny = Math.sin(aNext) * innerR;
+          if (i === 0) ctx.moveTo(vx, vy);
+          ctx.quadraticCurveTo(c1x, c1y, tx, ty);
+          ctx.quadraticCurveTo(c2x, c2y, nx, ny);
+        }
+        ctx.closePath();
+      };
+
+      traceConiferSilhouette(1.0);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, bucket * 0.018);
+      ctx.strokeStyle = 'rgba(8, 12, 10, 0.45)';
+      ctx.stroke();
+
+      // Inner upper crown accent so distant crowns keep depth without heavy outline stacking
+      ctx.save();
+      ctx.rotate(0.35);
+      traceConiferSilhouette(0.56);
+      ctx.fillStyle =
+        season === 'winter_snow' && (snowCover === 'full' || snowCover === 'almost_full')
+          ? 'rgba(235, 244, 252, 0.42)'
+          : `${palette.light}66`;
+      ctx.fill();
+      ctx.restore();
+
       ctx.restore();
       tex.refresh();
       this.createdKeys.set(key, season);
     }
     return key;
+  }
+
+  getSource(texKey: string): CanvasImageSource | null {
+    if (!this.scene.textures.exists(texKey)) return null;
+    const source = this.scene.textures.get(texKey).getSourceImage();
+    return (source as CanvasImageSource | undefined) ?? null;
+  }
+
+  getTextureSize(texKey: string): { width: number; height: number } {
+    if (!this.scene.textures.exists(texKey)) return { width: 0, height: 0 };
+    const source = this.scene.textures.get(texKey).getSourceImage() as
+      | HTMLImageElement
+      | HTMLCanvasElement
+      | undefined;
+    return {
+      width: source?.width ?? 0,
+      height: source?.height ?? 0,
+    };
   }
 
   get cacheSize(): number {

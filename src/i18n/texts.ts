@@ -215,6 +215,7 @@ export interface LocaleTexts {
       clearSelection: string;
       activeFlagsTitle: string;
       continueAction: string;
+      enterZoneActions: Record<'zona1' | 'testes', string>;
     };
     identity: {
       kicker: string;
@@ -608,6 +609,10 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         clearSelection: 'Limpar Seleção',
         activeFlagsTitle: 'Flags Geradas em Tempo Real',
         continueAction: 'Entrar na Zona de Testes',
+        enterZoneActions: {
+          zona1: 'Entrar na Zona 1',
+          testes: 'Entrar na Zona de Testes',
+        },
       },
       identity: {
         kicker: 'Etapa 2 · Identidade',
@@ -1000,6 +1005,10 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         clearSelection: 'Clear Selection',
         activeFlagsTitle: 'Live Generated Flags',
         continueAction: 'Enter Test Zone',
+        enterZoneActions: {
+          zona1: 'Enter Zone 1',
+          testes: 'Enter Test Zone',
+        },
       },
       identity: {
         kicker: 'Stage 2 · Identity',

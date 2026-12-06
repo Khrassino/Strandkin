@@ -43,9 +43,15 @@ export function mountPhaserWorld(
 
   const width = Math.max(320, container.clientWidth || window.innerWidth);
   const height = Math.max(240, container.clientHeight || window.innerHeight);
+  const rendererParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('renderer')
+      : null;
+  const rendererType =
+    rendererParam === 'canvas' ? Phaser.CANVAS : Phaser.AUTO;
 
   const game = new Phaser.Game({
-    type: Phaser.CANVAS,
+    type: rendererType,
     parent: container,
     width,
     height,

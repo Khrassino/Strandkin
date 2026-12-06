@@ -233,6 +233,13 @@ export class TestZoneScene extends Phaser.Scene {
       this.currentY,
       0.016
     );
+    (window as unknown as Record<string, unknown>).__strandkinDebug = () => ({
+      x: this.currentX,
+      y: this.currentY,
+      camScrollX: this.cameras.main.scrollX,
+      camScrollY: this.cameras.main.scrollY,
+      ...((this.terrainRenderer.debugInspect() as Record<string, unknown>) ?? {}),
+    });
 
     if (this.input.keyboard) {
       this.keys = {

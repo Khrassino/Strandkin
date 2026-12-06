@@ -14,36 +14,58 @@ import {
   getPropDebugCategory,
   resolveSeasonalPropSpriteId,
 } from '../game/propSprites';
+import { fbm2D } from '../game/terrain/noise';
 import { hash32, mulberry32 } from '../game/terrain/rng';
-import {
-  TERRAIN_MATERIAL,
-  type TerrainChunk,
-  type TerrainMaterialId,
-  type TerrainSeasonProfile,
+import type {
+  TerrainChunk,
+  TerrainSeasonProfile,
 } from '../game/terrain/terrainTypes';
 import type { TerrainWorld } from '../game/terrain/terrainWorld';
+import {
+  CANOPY_SUBTILE_GRID,
+  blendCanopyAlpha,
+  computeCanopyTargetAlpha,
+  getSubTileBounds,
+  isTreeFadeEligible,
+  isTreeInNearCanopyPool,
+  shouldUseCanopyLod,
+} from '../game/vegetation/canopyStreaming';
+import { drawFixedMapDecor } from './FixedMapDecorRenderer';
 import { PropTextureFactory } from './PropTextureFactory';
 import { TreeTextureFactory } from './TreeTextureFactory';
 
 const DEPTH_GROUND = 0;
-const DEPTH_TREE_SHADOW = 4;
 const DEPTH_TRUNK = 5;
 const DEPTH_PROP_MID = 6;
-const DEPTH_BUSH = 8;
 const DEPTH_CANOPY = 30;
+const DEPTH_CANOPY_NEAR = 31;
 
 const GROUND_BLEED = 1;
 const REBAKE_BUDGET_PER_FRAME = 2;
+const CANOPY_REBAKE_BUDGET_PER_FRAME = 4;
 
 const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 
-interface TreeVisual {
+interface NearCanopySprite {
   def: ZoneTreeDef;
-  shadow: Phaser.GameObjects.Image;
-  trunk: Phaser.GameObjects.Image | null;
-  canopy: Phaser.GameObjects.Image;
+  sprite: Phaser.GameObjects.Image;
   alpha: number;
+}
+
+interface CanopySubTile {
+  sx: number;
+  sy: number;
+  originX: number;
+  originY: number;
+  size: number;
+  image: Phaser.GameObjects.Image;
+  texKey: string;
   inView: boolean;
+  lod: boolean;
+  dirty: boolean;
+  nearDirty: boolean;
+  /** Trees whose (x, y) trunk center falls inside this sub-tile. */
+  centerTrees: ZoneTreeDef[];
 }
 
 interface PropVisual {
@@ -58,7 +80,12 @@ interface ChunkVisual {
   ground: Phaser.GameObjects.Image;
   groundKey: string;
   groundInView: boolean;
-  trees: TreeVisual[];
+  under: Phaser.GameObjects.Image;
+  underKey: string;
+  underInView: boolean;
+  subTiles: CanopySubTile[];
+  centerTreesCount: number;
+  centerBushesCount: number;
   props: PropVisual[];
 }
 
@@ -160,12 +187,39 @@ function boxBlur(
   return output;
 }
 
+function sampleBilinear(
+  grid: Float32Array,
+  gridSize: number,
+  gx: number,
+  gy: number
+): number {
+  const cx = gx < 0 ? 0 : gx > gridSize - 1.001 ? gridSize - 1.001 : gx;
+  const cy = gy < 0 ? 0 : gy > gridSize - 1.001 ? gridSize - 1.001 : gy;
+  const x0 = Math.floor(cx);
+  const y0 = Math.floor(cy);
+  const tx = cx - x0;
+  const ty = cy - y0;
+  const row0 = y0 * gridSize;
+  const row1 = (y0 + 1) * gridSize;
+  const v00 = grid[row0 + x0];
+  const v10 = grid[row0 + x0 + 1];
+  const v01 = grid[row1 + x0];
+  const v11 = grid[row1 + x0 + 1];
+  const top = v00 + (v10 - v00) * tx;
+  const bot = v01 + (v11 - v01) * tx;
+  return top + (bot - top) * ty;
+}
+
 /**
  * Chunk-streamed terrain/decoration renderer.
  *
- * Ground layers and ground decals are baked once per chunk into a single
- * texture (1 drawImage per chunk per frame). Mid props are culled with their
- * chunk. Trees reuse variant/season/size texture prototypes.
+ * - Ground layers, decals, burnt earth, water shorelines, and fixed-map decor
+ *   are baked into 1 texture per chunk (`DEPTH_GROUND`).
+ * - Tree/bush ground shadows, tree trunks, and bushes are baked into 1 static
+ *   under-canopy texture per chunk (`DEPTH_TRUNK`), eliminating ~1,600 sprites.
+ * - Elevated tree canopies use 2x2 (`256x256`) cached sub-tile textures with
+ *   distance LOD (`lodTrees`), while only canopies right around the player use
+ *   a reusable sprite pool (`CanopySpritePool`) for smooth translucency.
  */
 export class TerrainChunkRenderer {
   private readonly propFactory: PropTextureFactory;
@@ -173,8 +227,15 @@ export class TerrainChunkRenderer {
   private readonly chunkSize: number;
   private readonly totalChunks: number;
   private readonly loaded = new Map<string, ChunkVisual>();
-  private readonly pendingRebake = new Map<string, ChunkVisual>();
-  private readonly createdGroundKeys = new Set<string>();
+  private readonly pendingGroundRebake = new Map<string, ChunkVisual>();
+  private readonly pendingUnderRebake = new Map<string, ChunkVisual>();
+  private readonly createdChunkTextureKeys = new Set<string>();
+  private readonly nearSprites = new Map<string, NearCanopySprite>();
+  private readonly freeSpritePool: Phaser.GameObjects.Image[] = [];
+
+  private scratchBaseCanvas: HTMLCanvasElement | null = null;
+  private scratchWaterCanvas: HTMLCanvasElement | null = null;
+
   private season: TreeSeasonId;
   private keyCounter = 0;
   private lastBakeMs = 0;
@@ -210,9 +271,30 @@ export class TerrainChunkRenderer {
   setSeason(season: TreeSeasonId): void {
     this.season = season;
 
+    for (const entry of this.nearSprites.values()) {
+      const canopyKey = this.treeFactory.ensureCanopy(entry.def, this.season);
+      if (this.scene.textures.exists(canopyKey) && entry.sprite.texture.key !== canopyKey) {
+        entry.sprite.setTexture(canopyKey);
+      }
+    }
+
     for (const visual of this.loaded.values()) {
-      this.updateChunkSeason(visual);
-      this.pendingRebake.set(this.chunkKey(visual.cx, visual.cy), visual);
+      this.updateChunkPropsSeason(visual);
+      const key = this.chunkKey(visual.cx, visual.cy);
+      this.pendingGroundRebake.set(key, visual);
+      this.pendingUnderRebake.set(key, visual);
+      for (const sub of visual.subTiles) {
+        sub.dirty = true;
+      }
+    }
+
+    // Flush visible under/subTiles quickly, or queue smoothly within budget.
+    if (this.lastCamera) {
+      this.updateNearCanopyPool(
+        this.lastCamera.scrollX + this.lastCamera.width / (2 * Math.max(0.1, this.lastCamera.zoom)),
+        this.lastCamera.scrollY + this.lastCamera.height / (2 * Math.max(0.1, this.lastCamera.zoom))
+      );
+      this.updateCameraVisibility(this.lastCamera);
     }
 
     // Drop prototypes for seasons no longer on screen.
@@ -232,7 +314,11 @@ export class TerrainChunkRenderer {
     };
     const groundChanged =
       next.rocks !== this.debugVisibility.rocks ||
-      next.grass !== this.debugVisibility.grass;
+      next.grass !== this.debugVisibility.grass ||
+      next.logs !== this.debugVisibility.logs;
+    const underChanged =
+      next.trees !== this.debugVisibility.trees ||
+      next.bushes !== this.debugVisibility.bushes;
 
     this.debugVisibility = next;
 
@@ -240,9 +326,20 @@ export class TerrainChunkRenderer {
       for (const [key, visual] of this.loaded) {
         if (visual.groundInView) {
           this.rebakeChunkGround(visual);
-          this.pendingRebake.delete(key);
+          this.pendingGroundRebake.delete(key);
         } else {
-          this.pendingRebake.set(key, visual);
+          this.pendingGroundRebake.set(key, visual);
+        }
+      }
+    }
+
+    if (underChanged) {
+      for (const [key, visual] of this.loaded) {
+        if (visual.underInView) {
+          this.rebakeChunkUnder(visual);
+          this.pendingUnderRebake.delete(key);
+        } else {
+          this.pendingUnderRebake.set(key, visual);
         }
       }
     }
@@ -268,32 +365,30 @@ export class TerrainChunkRenderer {
     // refreshed during preRender and is stale on the first frame.
     const viewX = camera.scrollX;
     const viewY = camera.scrollY;
+    const focusX = viewX + viewWidth / 2;
+    const focusY = viewY + viewHeight / 2;
 
     const pad = 240;
-    const minCx = Math.max(
-      0,
-      Math.floor((viewX - pad) / this.chunkSize)
-    );
+    const minCx = Math.max(0, Math.floor((viewX - pad) / this.chunkSize));
     const maxCx = Math.min(
       this.terrain.chunkCountX - 1,
       Math.floor((viewX + viewWidth + pad) / this.chunkSize)
     );
-    const minCy = Math.max(
-      0,
-      Math.floor((viewY - pad) / this.chunkSize)
-    );
+    const minCy = Math.max(0, Math.floor((viewY - pad) / this.chunkSize));
     const maxCy = Math.min(
       this.terrain.chunkCountY - 1,
       Math.floor((viewY + viewHeight + pad) / this.chunkSize)
     );
 
     const desired = new Set<string>();
+    const newlyLoadedChunks: ChunkVisual[] = [];
     for (let cy = minCy; cy <= maxCy; cy++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
         const key = this.chunkKey(cx, cy);
         desired.add(key);
         if (!this.loaded.has(key)) {
-          this.loadChunk(cx, cy);
+          const visual = this.loadChunk(cx, cy, focusX, focusY, zoom);
+          if (visual) newlyLoadedChunks.push(visual);
         }
       }
     }
@@ -302,37 +397,108 @@ export class TerrainChunkRenderer {
       if (!desired.has(key)) {
         this.unloadChunk(visual);
         this.loaded.delete(key);
-        this.pendingRebake.delete(key);
+        this.pendingGroundRebake.delete(key);
+        this.pendingUnderRebake.delete(key);
       }
     }
 
+    this.updateNearCanopyPool(playerX, playerY);
+
+    // Bake newly loaded sub-tiles only after nearSprites is populated so
+    // initial frames never need an immediate rebake or texture swap.
+    for (const visual of newlyLoadedChunks) {
+      const chunk = this.terrain.getChunk(visual.cx, visual.cy);
+      if (!chunk) continue;
+      for (const sub of visual.subTiles) {
+        const texKey = this.bakeCanopySubTile(chunk, sub);
+        sub.texKey = texKey;
+        sub.dirty = false;
+        sub.nearDirty = false;
+        sub.image = this.scene.add
+          .image(sub.originX, sub.originY, texKey)
+          .setOrigin(0, 0)
+          .setDepth(DEPTH_CANOPY)
+          .setVisible(this.debugVisibility.trees);
+      }
+    }
+
+    this.processGroundRebakeQueue();
+    this.processUnderRebakeQueue();
+    this.updateCameraVisibility(camera);
+    this.updateSubTileLodsAndBake(focusX, focusY, zoom);
+    this.updateCanopyFade(playerX, playerY, deltaSeconds);
+  }
+
+  private processGroundRebakeQueue(): void {
     let processed = 0;
     for (const onlyVisible of [true, false]) {
       if (processed >= REBAKE_BUDGET_PER_FRAME) break;
-      for (const [key, visual] of this.pendingRebake) {
+      for (const [key, visual] of this.pendingGroundRebake) {
         if (processed >= REBAKE_BUDGET_PER_FRAME) break;
         if (!this.loaded.has(key)) {
-          this.pendingRebake.delete(key);
+          this.pendingGroundRebake.delete(key);
           continue;
         }
         if (onlyVisible && !visual.groundInView) continue;
         this.rebakeChunkGround(visual);
-        this.pendingRebake.delete(key);
+        this.pendingGroundRebake.delete(key);
         processed++;
       }
     }
+  }
 
-    this.updateCameraVisibility(camera);
-    this.updateCanopyFade(playerX, playerY, deltaSeconds);
+  private processUnderRebakeQueue(): void {
+    let processed = 0;
+    for (const onlyVisible of [true, false]) {
+      if (processed >= REBAKE_BUDGET_PER_FRAME) break;
+      for (const [key, visual] of this.pendingUnderRebake) {
+        if (processed >= REBAKE_BUDGET_PER_FRAME) break;
+        if (!this.loaded.has(key)) {
+          this.pendingUnderRebake.delete(key);
+          continue;
+        }
+        if (onlyVisible && !visual.underInView) continue;
+        this.rebakeChunkUnder(visual);
+        this.pendingUnderRebake.delete(key);
+        processed++;
+      }
+    }
   }
 
   private chunkKey(cx: number, cy: number): string {
     return `${cx},${cy}`;
   }
 
-  private loadChunk(cx: number, cy: number): void {
+  private createManagedCanvasTexture(
+    key: string,
+    width: number,
+    height: number
+  ): Phaser.Textures.CanvasTexture | null {
+    const tex = this.scene.textures.createCanvas(key, width, height);
+    if (tex) {
+      this.createdChunkTextureKeys.add(key);
+    }
+    return tex;
+  }
+
+  private removeManagedTexture(key: string): void {
+    if (this.createdChunkTextureKeys.has(key)) {
+      this.createdChunkTextureKeys.delete(key);
+      if (this.scene.textures.exists(key)) {
+        this.scene.textures.remove(key);
+      }
+    }
+  }
+
+  private loadChunk(
+    cx: number,
+    cy: number,
+    focusX: number,
+    focusY: number,
+    zoom: number
+  ): ChunkVisual | null {
     const chunk = this.terrain.getChunk(cx, cy);
-    if (!chunk) return;
+    if (!chunk) return null;
 
     const groundKey = this.bakeChunkGround(chunk);
     const ground = this.scene.add
@@ -344,7 +510,74 @@ export class TerrainChunkRenderer {
       .setOrigin(0, 0)
       .setDepth(DEPTH_GROUND);
 
-    const trees = this.buildTreeVisuals(chunk);
+    const underKey = this.bakeChunkUnder(chunk);
+    const under = this.scene.add
+      .image(
+        chunk.originX - GROUND_BLEED,
+        chunk.originY - GROUND_BLEED,
+        underKey
+      )
+      .setOrigin(0, 0)
+      .setDepth(DEPTH_TRUNK);
+
+    let centerTreesCount = 0;
+    let centerBushesCount = 0;
+    for (const def of chunk.trees) {
+      if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+      if (def.kind === 'bush' || def.trunkRadius <= 0) {
+        centerBushesCount++;
+      } else {
+        centerTreesCount++;
+      }
+    }
+
+    const subTiles: CanopySubTile[] = [];
+    for (let sy = 0; sy < CANOPY_SUBTILE_GRID; sy++) {
+      for (let sx = 0; sx < CANOPY_SUBTILE_GRID; sx++) {
+        const bounds = getSubTileBounds(
+          chunk.originX,
+          chunk.originY,
+          this.chunkSize,
+          sx,
+          sy
+        );
+        const centerTrees: ZoneTreeDef[] = [];
+        for (const def of chunk.trees) {
+          if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+          if (!isTreeFadeEligible(def)) continue;
+          if (
+            def.x >= bounds.originX &&
+            def.x < bounds.originX + bounds.size &&
+            def.y >= bounds.originY &&
+            def.y < bounds.originY + bounds.size
+          ) {
+            centerTrees.push(def);
+          }
+        }
+        const lod = shouldUseCanopyLod(
+          bounds.originX + bounds.size / 2,
+          bounds.originY + bounds.size / 2,
+          focusX,
+          focusY,
+          zoom
+        );
+        const subTile: CanopySubTile = {
+          sx,
+          sy,
+          originX: bounds.originX,
+          originY: bounds.originY,
+          size: bounds.size,
+          image: null as unknown as Phaser.GameObjects.Image,
+          texKey: '',
+          inView: true,
+          lod,
+          dirty: true,
+          nearDirty: false,
+          centerTrees,
+        };
+        subTiles.push(subTile);
+      }
+    }
 
     const props: PropVisual[] = [];
     for (const def of chunk.props) {
@@ -366,73 +599,405 @@ export class TerrainChunkRenderer {
       props.push({ def, sprite, inView: true });
     }
 
-    this.loaded.set(this.chunkKey(cx, cy), {
+    const visual: ChunkVisual = {
       cx,
       cy,
       ground,
       groundKey,
       groundInView: true,
-      trees,
+      under,
+      underKey,
+      underInView: true,
+      subTiles,
+      centerTreesCount,
+      centerBushesCount,
       props,
-    });
+    };
+    this.loaded.set(this.chunkKey(cx, cy), visual);
+    return visual;
   }
 
-  private buildTreeVisuals(chunk: TerrainChunk | null): TreeVisual[] {
-    if (!chunk) return [];
-    const trees: TreeVisual[] = [];
+  private acquirePoolSprite(def: ZoneTreeDef, texKey: string): Phaser.GameObjects.Image {
+    const recycled = this.freeSpritePool.pop();
+    const scale = this.treeFactory.getCanopyScale(def);
+    if (recycled) {
+      recycled
+        .setTexture(texKey)
+        .setPosition(def.x, def.y)
+        .setScale(scale)
+        .setRotation(def.rotation)
+        .setDepth(DEPTH_CANOPY_NEAR)
+        .setAlpha(1)
+        .setActive(true)
+        .setVisible(this.debugVisibility.trees);
+      return recycled;
+    }
+    return this.scene.add
+      .image(def.x, def.y, texKey)
+      .setScale(scale)
+      .setRotation(def.rotation)
+      .setDepth(DEPTH_CANOPY_NEAR)
+      .setVisible(this.debugVisibility.trees);
+  }
 
-    for (const def of chunk.trees) {
-      if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
-      const isBush = def.kind === 'bush' || def.trunkRadius <= 0;
-      const canopyKey = this.treeFactory.ensureCanopy(def, this.season);
-      const shadowKey = this.treeFactory.ensureShadow(def, this.season);
-      const trunkKey = isBush ? null : this.treeFactory.ensureTrunk(def);
+  private releasePoolSprite(sprite: Phaser.GameObjects.Image): void {
+    sprite.setVisible(false);
+    sprite.setActive(false);
+    if (this.scene.textures.exists('__DEFAULT')) {
+      sprite.setTexture('__DEFAULT');
+    }
+    this.freeSpritePool.push(sprite);
+  }
+
+  private markSubTilesIntersectingTreeNearDirty(def: ZoneTreeDef): void {
+    const pad = def.canopyRadius * 1.4 + 8;
+    const minX = def.x - pad;
+    const maxX = def.x + pad;
+    const minY = def.y - pad;
+    const maxY = def.y + pad;
+
+    for (const visual of this.loaded.values()) {
+      const originX = visual.cx * this.chunkSize;
+      const originY = visual.cy * this.chunkSize;
       if (
-        !this.scene.textures.exists(canopyKey) ||
-        !this.scene.textures.exists(shadowKey) ||
-        (trunkKey && !this.scene.textures.exists(trunkKey))
+        originX + this.chunkSize < minX ||
+        originX > maxX ||
+        originY + this.chunkSize < minY ||
+        originY > maxY
       ) {
         continue;
       }
+      for (const sub of visual.subTiles) {
+        if (
+          sub.originX + sub.size < minX ||
+          sub.originX > maxX ||
+          sub.originY + sub.size < minY ||
+          sub.originY > maxY
+        ) {
+          continue;
+        }
+        sub.nearDirty = true;
+        sub.dirty = true;
+      }
+    }
+  }
+
+  private updateNearCanopyPool(playerX: number, playerY: number): void {
+    const nextNearIds = new Set<string>();
+    const activeDefs = new Map<string, ZoneTreeDef>();
+
+    for (const visual of this.loaded.values()) {
+      const originX = visual.cx * this.chunkSize;
+      const originY = visual.cy * this.chunkSize;
+      // Quick chunk reject (max canopy + exit pad ~400 px)
+      if (
+        playerX < originX - 420 ||
+        playerX > originX + this.chunkSize + 420 ||
+        playerY < originY - 420 ||
+        playerY > originY + this.chunkSize + 420
+      ) {
+        continue;
+      }
+      const chunk = this.terrain.getChunk(visual.cx, visual.cy);
+      if (!chunk) continue;
+      for (const def of chunk.trees) {
+        if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+        if (!isTreeFadeEligible(def)) continue;
+        const currentlyNear = this.nearSprites.has(def.id);
+        if (isTreeInNearCanopyPool(def, playerX, playerY, currentlyNear)) {
+          nextNearIds.add(def.id);
+          activeDefs.set(def.id, def);
+        }
+      }
+    }
+
+    // Release trees that moved outside exit radius or unloaded
+    for (const [id, entry] of this.nearSprites) {
+      if (!nextNearIds.has(id)) {
+        this.releasePoolSprite(entry.sprite);
+        this.nearSprites.delete(id);
+        this.markSubTilesIntersectingTreeNearDirty(entry.def);
+      }
+    }
+
+    // Acquire pooled sprites for trees entering the near ring
+    for (const [id, def] of activeDefs) {
+      const existing = this.nearSprites.get(id);
+      if (existing) {
+        existing.sprite.setVisible(this.debugVisibility.trees);
+        continue;
+      }
+      const canopyKey = this.treeFactory.ensureCanopy(def, this.season);
+      if (!this.scene.textures.exists(canopyKey)) continue;
+      const sprite = this.acquirePoolSprite(def, canopyKey);
+      this.nearSprites.set(id, { def, sprite, alpha: 1 });
+      this.markSubTilesIntersectingTreeNearDirty(def);
+    }
+  }
+
+  private updateSubTileLodsAndBake(
+    focusX: number,
+    focusY: number,
+    zoom: number
+  ): void {
+    // Pass 1: flush all nearDirty sub-tiles in view immediately so pooled swaps have 0 lag/seams.
+    for (const visual of this.loaded.values()) {
+      const chunk = this.terrain.getChunk(visual.cx, visual.cy);
+      if (!chunk) continue;
+      for (const sub of visual.subTiles) {
+        const wantLod = shouldUseCanopyLod(
+          sub.originX + sub.size / 2,
+          sub.originY + sub.size / 2,
+          focusX,
+          focusY,
+          zoom
+        );
+        if (sub.lod !== wantLod) {
+          sub.lod = wantLod;
+          sub.dirty = true;
+        }
+        if (sub.nearDirty && sub.inView) {
+          this.rebakeCanopySubTile(chunk, sub);
+        }
+      }
+    }
+
+    // Pass 2: rebake dirty LOD / season sub-tiles within per-frame budget
+    let baked = 0;
+    for (const onlyVisible of [true, false]) {
+      if (baked >= CANOPY_REBAKE_BUDGET_PER_FRAME) break;
+      for (const visual of this.loaded.values()) {
+        if (baked >= CANOPY_REBAKE_BUDGET_PER_FRAME) break;
+        const chunk = this.terrain.getChunk(visual.cx, visual.cy);
+        if (!chunk) continue;
+        for (const sub of visual.subTiles) {
+          if (baked >= CANOPY_REBAKE_BUDGET_PER_FRAME) break;
+          if (!sub.dirty) continue;
+          if (onlyVisible && !sub.inView) continue;
+          this.rebakeCanopySubTile(chunk, sub);
+          baked++;
+        }
+      }
+    }
+  }
+
+  private rebakeCanopySubTile(chunk: TerrainChunk, sub: CanopySubTile): void {
+    const nextKey = this.bakeCanopySubTile(chunk, sub, sub.texKey || undefined);
+    sub.dirty = false;
+    sub.nearDirty = false;
+    if (nextKey !== sub.texKey) {
+      const prevKey = sub.texKey;
+      sub.texKey = nextKey;
+      sub.image?.setTexture(nextKey);
+      if (prevKey) {
+        this.removeManagedTexture(prevKey);
+      }
+    }
+  }
+
+  private bakeCanopySubTile(
+    chunk: TerrainChunk,
+    sub: CanopySubTile,
+    reuseKey?: string
+  ): string {
+    let key = reuseKey ?? '';
+    let texture: Phaser.Textures.CanvasTexture | null = null;
+    if (key && this.scene.textures.exists(key)) {
+      texture = this.scene.textures.get(key) as Phaser.Textures.CanvasTexture;
+    } else {
+      key = `strandkin-canopy-sub-${this.zone.id}-${chunk.cx}-${chunk.cy}-${sub.sx}-${sub.sy}-${this.keyCounter++}`;
+      texture = this.createManagedCanvasTexture(key, sub.size, sub.size);
+    }
+    if (!texture) return key;
+
+    const ctx = texture.context;
+    ctx.clearRect(0, 0, sub.size, sub.size);
+
+    const minX = sub.originX;
+    const minY = sub.originY;
+    const maxX = minX + sub.size;
+    const maxY = minY + sub.size;
+
+    const treesToDraw: ZoneTreeDef[] = [];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const neighbour = this.terrain.getChunk(chunk.cx + dx, chunk.cy + dy);
+        if (!neighbour) continue;
+
+        for (const def of neighbour.trees) {
+          if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+          if (!isTreeFadeEligible(def)) continue;
+          if (this.nearSprites.has(def.id)) continue;
+
+          const pad = def.canopyRadius * 1.4 + 8;
+          if (
+            def.x + pad < minX ||
+            def.x - pad > maxX ||
+            def.y + pad < minY ||
+            def.y - pad > maxY
+          ) {
+            continue;
+          }
+          treesToDraw.push(def);
+        }
+      }
+    }
+
+    // Deterministic world-space painter's order ensures adjacent sub-tiles/chunks
+    // never reverse overlap order along chunk boundaries.
+    treesToDraw.sort((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+    for (const def of treesToDraw) {
+      const texKey = sub.lod
+        ? this.treeFactory.ensureLod(def, this.season)
+        : this.treeFactory.ensureCanopy(def, this.season);
+      const source = this.treeFactory.getSource(texKey);
+      const texSize = this.treeFactory.getTextureSize(texKey);
+      if (!source || texSize.width <= 0 || texSize.height <= 0) continue;
+
+      const scale = this.treeFactory.getCanopyScale(def);
+      ctx.save();
+      ctx.translate(def.x - minX, def.y - minY);
+      if (!sub.lod && def.rotation !== 0) {
+        ctx.rotate(def.rotation);
+      }
+      ctx.scale(scale, scale);
+      ctx.drawImage(
+        source,
+        -texSize.width / 2,
+        -texSize.height / 2,
+        texSize.width,
+        texSize.height
+      );
+      ctx.restore();
+    }
+
+    texture.refresh();
+    return key;
+  }
+
+  private bakeChunkUnder(chunk: TerrainChunk): string {
+    const textureSize = this.chunkSize + GROUND_BLEED * 2;
+    const key = `strandkin-under-${this.zone.id}-${chunk.cx}-${chunk.cy}-${this.season}-${this.keyCounter++}`;
+    const texture = this.createManagedCanvasTexture(key, textureSize, textureSize);
+    if (!texture) return key;
+
+    const ctx = texture.context;
+    ctx.clearRect(0, 0, textureSize, textureSize);
+
+    const visibleTrees: Array<{ def: ZoneTreeDef; isBush: boolean }> = [];
+    const margin = 220;
+
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const neighbour = this.terrain.getChunk(chunk.cx + dx, chunk.cy + dy);
+        if (!neighbour) continue;
+        for (const def of neighbour.trees) {
+          if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+          const isBush = def.kind === 'bush' || def.trunkRadius <= 0;
+          if (isBush && !this.debugVisibility.bushes) continue;
+          if (!isBush && !this.debugVisibility.trees) continue;
+          if (
+            def.x + margin < chunk.originX ||
+            def.x - margin > chunk.originX + this.chunkSize ||
+            def.y + margin < chunk.originY ||
+            def.y - margin > chunk.originY + this.chunkSize
+          ) {
+            continue;
+          }
+          visibleTrees.push({ def, isBush });
+        }
+      }
+    }
+
+    // Pass 1: Tree and bush ground shadows
+    for (const { def, isBush } of visibleTrees) {
+      const shadowKey = this.treeFactory.ensureShadow(def, this.season);
+      const source = this.treeFactory.getSource(shadowKey);
+      const texSize = this.treeFactory.getTextureSize(shadowKey);
+      if (!source || texSize.width <= 0 || texSize.height <= 0) continue;
 
       const scale = this.treeFactory.getCanopyScale(def);
       const shadowOffset = (isBush ? 3.5 : 6) * (def.canopyRadius / 94);
+      const lx = GROUND_BLEED + def.x - shadowOffset - chunk.originX;
+      const ly = GROUND_BLEED + def.y + shadowOffset * 1.3 - chunk.originY;
 
-      const shadow = this.scene.add
-        .image(def.x - shadowOffset, def.y + shadowOffset * 1.3, shadowKey)
-        .setScale(scale)
-        .setDepth(DEPTH_TREE_SHADOW);
-
-      const trunk = trunkKey
-        ? this.scene.add
-            .image(def.x, def.y, trunkKey)
-            .setScale(this.treeFactory.getTrunkScale(def))
-            .setDepth(DEPTH_TRUNK)
-        : null;
-
-      const canopy = this.scene.add
-        .image(def.x, def.y, canopyKey)
-        .setScale(scale)
-        .setRotation(def.rotation)
-        .setDepth(isBush ? DEPTH_BUSH : DEPTH_CANOPY);
-
-      trees.push({
-        def,
-        shadow,
-        trunk,
-        canopy,
-        alpha: 1,
-        inView: true,
-      });
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.scale(scale, scale);
+      ctx.drawImage(
+        source,
+        -texSize.width / 2,
+        -texSize.height / 2,
+        texSize.width,
+        texSize.height
+      );
+      ctx.restore();
     }
 
-    return trees;
+    // Pass 2: Tree trunks (solid trunks stay crisp underneath player/canopy)
+    for (const { def, isBush } of visibleTrees) {
+      if (isBush || def.trunkRadius <= 0) continue;
+      const trunkKey = this.treeFactory.ensureTrunk(def);
+      const source = this.treeFactory.getSource(trunkKey);
+      const texSize = this.treeFactory.getTextureSize(trunkKey);
+      if (!source || texSize.width <= 0 || texSize.height <= 0) continue;
+
+      const scale = this.treeFactory.getTrunkScale(def);
+      const lx = GROUND_BLEED + def.x - chunk.originX;
+      const ly = GROUND_BLEED + def.y - chunk.originY;
+
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.scale(scale, scale);
+      ctx.drawImage(
+        source,
+        -texSize.width / 2,
+        -texSize.height / 2,
+        texSize.width,
+        texSize.height
+      );
+      ctx.restore();
+    }
+
+    // Pass 3: Bushes baked directly into under-layer (never fade and sit under canopy/player)
+    for (const { def, isBush } of visibleTrees) {
+      if (!isBush) continue;
+      const canopyKey = this.treeFactory.ensureCanopy(def, this.season);
+      const source = this.treeFactory.getSource(canopyKey);
+      const texSize = this.treeFactory.getTextureSize(canopyKey);
+      if (!source || texSize.width <= 0 || texSize.height <= 0) continue;
+
+      const scale = this.treeFactory.getCanopyScale(def);
+      const lx = GROUND_BLEED + def.x - chunk.originX;
+      const ly = GROUND_BLEED + def.y - chunk.originY;
+
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(def.rotation);
+      ctx.scale(scale, scale);
+      ctx.drawImage(
+        source,
+        -texSize.width / 2,
+        -texSize.height / 2,
+        texSize.width,
+        texSize.height
+      );
+      ctx.restore();
+    }
+
+    texture.refresh();
+    return key;
   }
 
-  private destroyTreeVisual(tree: TreeVisual): void {
-    tree.shadow.destroy();
-    tree.trunk?.destroy();
-    tree.canopy.destroy();
+  private rebakeChunkUnder(visual: ChunkVisual): void {
+    const chunk = this.terrain.getChunk(visual.cx, visual.cy);
+    if (!chunk) return;
+    const prevKey = visual.underKey;
+    const nextKey = this.bakeChunkUnder(chunk);
+    visual.under.setTexture(nextKey);
+    visual.underKey = nextKey;
+    this.removeManagedTexture(prevKey);
   }
 
   setDensityMultiplier(multiplier: number): number {
@@ -440,17 +1005,60 @@ export class TerrainChunkRenderer {
     if (Math.abs(next - this.densityMultiplier) < 1e-6) return next;
     this.densityMultiplier = next;
 
+    // Clear near pool cleanly so it refreshes against the new tree set
+    for (const entry of this.nearSprites.values()) {
+      this.releasePoolSprite(entry.sprite);
+    }
+    this.nearSprites.clear();
+
     for (const visual of this.loaded.values()) {
-      for (const tree of visual.trees) {
-        this.destroyTreeVisual(tree);
+      const chunk = this.terrain.getChunk(visual.cx, visual.cy);
+      if (!chunk) continue;
+
+      let centerTreesCount = 0;
+      let centerBushesCount = 0;
+      for (const def of chunk.trees) {
+        if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+        if (def.kind === 'bush' || def.trunkRadius <= 0) {
+          centerBushesCount++;
+        } else {
+          centerTreesCount++;
+        }
       }
-      visual.trees = this.buildTreeVisuals(
-        this.terrain.getChunk(visual.cx, visual.cy)
-      );
+      visual.centerTreesCount = centerTreesCount;
+      visual.centerBushesCount = centerBushesCount;
+
+      for (const sub of visual.subTiles) {
+        const centerTrees: ZoneTreeDef[] = [];
+        for (const def of chunk.trees) {
+          if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+          if (!isTreeFadeEligible(def)) continue;
+          if (
+            def.x >= sub.originX &&
+            def.x < sub.originX + sub.size &&
+            def.y >= sub.originY &&
+            def.y < sub.originY + sub.size
+          ) {
+            centerTrees.push(def);
+          }
+        }
+        sub.centerTrees = centerTrees;
+        sub.dirty = true;
+      }
+
+      if (visual.underInView) {
+        this.rebakeChunkUnder(visual);
+      } else {
+        this.pendingUnderRebake.set(this.chunkKey(visual.cx, visual.cy), visual);
+      }
     }
 
     if (this.lastCamera) {
+      const zoom = this.lastCamera.zoom > 0 ? this.lastCamera.zoom : 1;
+      const focusX = this.lastCamera.scrollX + this.lastCamera.width / (2 * zoom);
+      const focusY = this.lastCamera.scrollY + this.lastCamera.height / (2 * zoom);
       this.updateCameraVisibility(this.lastCamera);
+      this.updateSubTileLodsAndBake(focusX, focusY, zoom);
     }
 
     if (this.pathMapVisible) this.rebuildPathMap();
@@ -486,7 +1094,6 @@ export class TerrainChunkRenderer {
   }
 
   private rebuildPathMap(): void {
-    // 16 px = 0.4 m per pixel; divides 12288 cleanly (768x768) with zero scaling drift.
     const gridPx = 16;
     const result = this.terrain.computePathMap(this.densityMultiplier, gridPx);
     this.pathMapDensity = this.densityMultiplier;
@@ -505,19 +1112,16 @@ export class TerrainChunkRenderer {
       const state = result.state[i];
       const offset = i * 4;
       if (state === 1) {
-        // Blocking trunk/prop/obstacle.
         data[offset] = 190;
         data[offset + 1] = 58;
         data[offset + 2] = 46;
         data[offset + 3] = 210;
       } else if (state === 2) {
-        // Reachable from spawn.
         data[offset] = 72;
         data[offset + 1] = 168;
         data[offset + 2] = 92;
         data[offset + 3] = 105;
       } else {
-        // Walkable but cut off from spawn.
         data[offset] = 150;
         data[offset + 1] = 150;
         data[offset + 2] = 150;
@@ -568,51 +1172,33 @@ export class TerrainChunkRenderer {
       visual.groundInView = groundInView;
       visual.ground.setVisible(groundInView);
 
+      visual.underInView =
+        groundInView &&
+        (this.debugVisibility.trees || this.debugVisibility.bushes);
+      visual.under.setVisible(visual.underInView);
+
+      for (const sub of visual.subTiles) {
+        const subInView =
+          sub.originX + sub.size >= viewLeft &&
+          sub.originX <= viewRight &&
+          sub.originY + sub.size >= viewTop &&
+          sub.originY <= viewBottom;
+        sub.inView = subInView;
+        sub.image.setVisible(subInView && this.debugVisibility.trees);
+      }
+
       const contentInView =
         chunkRight + 240 >= viewLeft &&
         originX - 240 <= viewRight &&
         chunkBottom + 240 >= viewTop &&
         originY - 240 <= viewBottom;
 
-      if (!contentInView) {
-        for (const tree of visual.trees) {
-          tree.inView = false;
-          tree.canopy.setVisible(false);
-          tree.trunk?.setVisible(false);
-          tree.shadow.setVisible(false);
-        }
-        for (const prop of visual.props) {
+      for (const prop of visual.props) {
+        if (!contentInView) {
           prop.inView = false;
           prop.sprite.setVisible(false);
-        }
-        continue;
-      }
-
-      for (const tree of visual.trees) {
-        const categoryVisible =
-          tree.def.kind === 'bush'
-            ? this.debugVisibility.bushes
-            : this.debugVisibility.trees;
-        if (!categoryVisible) {
-          tree.inView = false;
-          tree.canopy.setVisible(false);
-          tree.trunk?.setVisible(false);
-          tree.shadow.setVisible(false);
           continue;
         }
-        const margin = tree.def.canopyRadius * 1.25 + 24;
-        const inView =
-          tree.def.x + margin >= viewLeft &&
-          tree.def.x - margin <= viewRight &&
-          tree.def.y + margin >= viewTop &&
-          tree.def.y - margin <= viewBottom;
-        tree.inView = inView;
-        tree.canopy.setVisible(inView);
-        tree.trunk?.setVisible(inView);
-        tree.shadow.setVisible(inView);
-      }
-
-      for (const prop of visual.props) {
         const categoryVisible =
           this.debugVisibility[getPropDebugCategory(prop.def.sprite)];
         if (!categoryVisible) {
@@ -630,36 +1216,34 @@ export class TerrainChunkRenderer {
         prop.sprite.setVisible(inView);
       }
     }
+
+    for (const entry of this.nearSprites.values()) {
+      const margin = entry.def.canopyRadius * 1.25 + 24;
+      const inView =
+        this.debugVisibility.trees &&
+        entry.def.x + margin >= viewLeft &&
+        entry.def.x - margin <= viewRight &&
+        entry.def.y + margin >= viewTop &&
+        entry.def.y - margin <= viewBottom;
+      entry.sprite.setVisible(inView);
+    }
   }
 
   private unloadChunk(visual: ChunkVisual): void {
-    for (const tree of visual.trees) {
-      this.destroyTreeVisual(tree);
+    for (const sub of visual.subTiles) {
+      sub.image.destroy();
+      this.removeManagedTexture(sub.texKey);
     }
     for (const prop of visual.props) {
       prop.sprite.destroy();
     }
+    visual.under.destroy();
+    this.removeManagedTexture(visual.underKey);
     visual.ground.destroy();
-    if (this.createdGroundKeys.has(visual.groundKey)) {
-      this.createdGroundKeys.delete(visual.groundKey);
-      if (this.scene.textures.exists(visual.groundKey)) {
-        this.scene.textures.remove(visual.groundKey);
-      }
-    }
+    this.removeManagedTexture(visual.groundKey);
   }
 
-  private updateChunkSeason(visual: ChunkVisual): void {
-    for (const tree of visual.trees) {
-      const canopyKey = this.treeFactory.ensureCanopy(tree.def, this.season);
-      if (tree.canopy.texture.key !== canopyKey) {
-        tree.canopy.setTexture(canopyKey);
-      }
-      const shadowKey = this.treeFactory.ensureShadow(tree.def, this.season);
-      if (tree.shadow.texture.key !== shadowKey) {
-        tree.shadow.setTexture(shadowKey);
-      }
-    }
-
+  private updateChunkPropsSeason(visual: ChunkVisual): void {
     for (const prop of visual.props) {
       const spriteId = resolveSeasonalPropSpriteId(
         prop.def.sprite,
@@ -681,13 +1265,7 @@ export class TerrainChunkRenderer {
     const previousKey = visual.groundKey;
     visual.ground.setTexture(nextKey);
     visual.groundKey = nextKey;
-
-    if (this.createdGroundKeys.has(previousKey)) {
-      this.createdGroundKeys.delete(previousKey);
-      if (this.scene.textures.exists(previousKey)) {
-        this.scene.textures.remove(previousKey);
-      }
-    }
+    this.removeManagedTexture(previousKey);
   }
 
   private bakeChunkGround(chunk: TerrainChunk): string {
@@ -699,7 +1277,7 @@ export class TerrainChunkRenderer {
     const localOffset = GROUND_BLEED;
     const key = `strandkin-ground-${this.zone.id}-${chunk.cx}-${chunk.cy}-${this.season}-${this.keyCounter++}`;
 
-    const texture = this.scene.textures.createCanvas(
+    const texture = this.createManagedCanvasTexture(
       key,
       textureSize,
       textureSize
@@ -718,9 +1296,6 @@ export class TerrainChunkRenderer {
     const litterRgb = hexToRgb(palette.litter);
     const snowRgb = hexToRgb(palette.snow);
 
-    // Paint continuous multi-layer material weights with a 2-tile neighbour
-    // margin + 3x3 smoothing filter, then upscale smoothly so transitions have
-    // soft organic gradients instead of hard polygonal edges or chunk seams.
     this.paintMaterialBase(
       ctx,
       chunk,
@@ -732,8 +1307,12 @@ export class TerrainChunkRenderer {
       snowRgb
     );
 
-    // Broad, low-alpha colour drift sampled across neighbouring chunks so patches never clip at seams.
     this.paintTonalPatches(ctx, chunk, textureSize);
+
+    if (this.terrain.hasFixedMap()) {
+      this.paintFixedMapBurntWashedLayers(ctx, chunk, textureSize);
+      this.paintFixedMapWaterAndShores(ctx, chunk, profile, textureSize);
+    }
 
     // Spawn clearing accent, softly blended across chunk boundaries.
     const accentRadius = this.terrain.getAccentRadius() + 210;
@@ -761,13 +1340,9 @@ export class TerrainChunkRenderer {
       ctx.fillRect(0, 0, textureSize, textureSize);
     }
 
-    // Small material-specific marks restore crispness lost to smoothing.
     this.paintGroundDetail(ctx, chunk, profile);
     this.paintGrain(ctx, chunk);
 
-    // 4 m metric grid (160 px), baked once per chunk (no per-frame geometry
-    // cost). Fixed maps skip it: the authored 4 m blocks must never read as
-    // visible squares.
     if (!this.terrain.hasFixedMap()) {
       ctx.strokeStyle = rgbaFromHex(this.zone.palette.grid, 0.5);
       ctx.lineWidth = 1;
@@ -790,21 +1365,27 @@ export class TerrainChunkRenderer {
       }
     }
 
-    // Water bodies (ponds/rivers) baked into ground texture.
     this.drawWaterBodies(ctx, chunk, localOffset, textureSize);
 
-    // Fixed-map authored decor: fallen logs, ravine bridges, crash site and the
-    // abandoned camp. Drawn in code with coloured placeholders (no loot or
-    // interaction yet).
-    this.drawFixedMapDecor(ctx, chunk, localOffset, textureSize);
+    if (this.terrain.hasFixedMap()) {
+      drawFixedMapDecor(
+        ctx,
+        this.terrain.getFixedChunkDecor(chunk.cx, chunk.cy),
+        {
+          originX: chunk.originX,
+          originY: chunk.originY,
+          localOffset,
+          textureSize,
+          season: this.season,
+          showLogs: this.debugVisibility.logs,
+        }
+      );
+    }
 
-    // Authored obstacles are static, so bake them into the ground texture.
     for (const obstacle of chunk.obstacles) {
       this.drawObstacle(ctx, obstacle, chunk, localOffset);
     }
 
-    // Ground decals from this chunk and its neighbours: drawing in world space
-    // means decals crossing chunk borders are never clipped.
     this.drawGroundDecals(ctx, chunk, localOffset, textureSize);
 
     // World perimeter.
@@ -838,12 +1419,27 @@ export class TerrainChunkRenderer {
     }
 
     texture.refresh();
-    this.createdGroundKeys.add(key);
 
     const finishedAt =
       typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.lastBakeMs = finishedAt - startedAt;
     return key;
+  }
+
+  private getScratchCanvas(
+    slot: 'base' | 'water',
+    width: number,
+    height: number
+  ): HTMLCanvasElement {
+    let canvas = slot === 'base' ? this.scratchBaseCanvas : this.scratchWaterCanvas;
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      if (slot === 'base') this.scratchBaseCanvas = canvas;
+      else this.scratchWaterCanvas = canvas;
+    }
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    return canvas;
   }
 
   /**
@@ -864,9 +1460,7 @@ export class TerrainChunkRenderer {
     const tilesPerSide = chunk.tilesPerSide;
     const margin = 2;
     const sourceSize = tilesPerSide + margin * 2;
-    const tileCanvas = document.createElement('canvas');
-    tileCanvas.width = sourceSize;
-    tileCanvas.height = sourceSize;
+    const tileCanvas = this.getScratchCanvas('base', sourceSize, sourceSize);
     const tileCtx = tileCanvas.getContext('2d');
     if (!tileCtx) return;
 
@@ -876,6 +1470,11 @@ export class TerrainChunkRenderer {
     const rawR = new Float32Array(pixelCount);
     const rawG = new Float32Array(pixelCount);
     const rawB = new Float32Array(pixelCount);
+    const seed = this.terrain.seed || 20261205;
+
+    const ashRgb: Rgb = { r: 88, g: 85, b: 79 };
+    const charRgb: Rgb = { r: 22, g: 19, b: 17 };
+    const scorchRgb: Rgb = { r: 44, g: 33, b: 24 };
 
     for (let ty = -margin; ty < tilesPerSide + margin; ty++) {
       for (let tx = -margin; tx < tilesPerSide + margin; tx++) {
@@ -898,20 +1497,39 @@ export class TerrainChunkRenderer {
           const soilW = (neighbour.soilWeights[index] ?? 0) / 255;
           const litterW = (neighbour.litterWeights[index] ?? 0) / 255;
 
-          // Smooth sequential layering: base -> litter -> soil -> moss.
           pixel = mixRgb(baseRgb, litterRgb, litterW * 0.86);
           pixel = mixRgb(pixel, soilRgb, soilW * 0.88);
           pixel = mixRgb(pixel, mossRgb, mossW * 0.88);
 
-          // Fixed-map tint: authored terrain ids (beach, dark lake, burnt
-          // ground) reuse the four floor shaders but keep their own colour.
-          const tintAlpha = (neighbour.tintA?.[index] ?? 0) / 255;
-          if (tintAlpha > 0.001) {
-            pixel = mixRgb(pixel, {
-              r: neighbour.tintR?.[index] ?? 0,
-              g: neighbour.tintG?.[index] ?? 0,
-              b: neighbour.tintB?.[index] ?? 0,
-            }, tintAlpha);
+          const terrainId = neighbour.terrainIds?.[index];
+          if (terrainId === 11) {
+            // 3(a) Burnt area: charred earth, soot pockets, and wind-drifted pale wood ash
+            const wx = (gx + 0.5) * chunk.tileSize;
+            const wy = (gy + 0.5) * chunk.tileSize;
+            const ashDrift = fbm2D(wx * 0.0085, wy * 0.0085, seed + 211, 2);
+            const sootPatch = fbm2D(wx * 0.022, wy * 0.022, seed + 317, 2);
+            let burntPixel = mixRgb(scorchRgb, charRgb, Math.min(1, sootPatch * 1.3));
+            if (ashDrift > 0.52) {
+              burntPixel = mixRgb(
+                burntPixel,
+                ashRgb,
+                Math.min(0.75, (ashDrift - 0.52) * 1.9)
+              );
+            }
+            pixel = mixRgb(pixel, burntPixel, 0.86);
+          } else {
+            const tintAlpha = (neighbour.tintA?.[index] ?? 0) / 255;
+            if (tintAlpha > 0.001) {
+              pixel = mixRgb(
+                pixel,
+                {
+                  r: neighbour.tintR?.[index] ?? 0,
+                  g: neighbour.tintG?.[index] ?? 0,
+                  b: neighbour.tintB?.[index] ?? 0,
+                },
+                tintAlpha
+              );
+            }
           }
 
           const shade = (neighbour.shades[index] ?? 128) / 128;
@@ -931,8 +1549,6 @@ export class TerrainChunkRenderer {
       }
     }
 
-    // Fixed maps sample authored 4 m blocks: an extra 5x5 box pass feathers the
-    // block edges over roughly 2 m so they never read as a visible square grid.
     const smoothR = this.terrain.hasFixedMap()
       ? boxBlur(rawR, sourceSize, 2)
       : rawR;
@@ -943,8 +1559,6 @@ export class TerrainChunkRenderer {
       ? boxBlur(rawB, sourceSize, 2)
       : rawB;
 
-    // 3x3 tent smoothing ([1,2,1] separable) removes diagonal bilinear faceting
-    // across neighbouring tiles while preserving seamless chunk borders.
     const image = tileCtx.createImageData(sourceSize, sourceSize);
     const data = image.data;
     for (let y = 0; y < sourceSize; y++) {
@@ -1012,6 +1626,300 @@ export class TerrainChunkRenderer {
     );
   }
 
+  /**
+   * 3(d): Renders realistic top-down boreal water shorelines, translucent tannin
+   * shallows, deep peat lake & sea gradients, bog pools, ripples, and shore sedge
+   * directly from the fixed map's terrainIds grid.
+   */
+  private paintFixedMapWaterAndShores(
+    ctx: CanvasRenderingContext2D,
+    chunk: TerrainChunk,
+    _profile: TerrainSeasonProfile,
+    textureSize: number
+  ): void {
+    const tilesPerSide = chunk.tilesPerSide;
+    const margin = 2;
+    const sourceSize = tilesPerSide + margin * 2;
+    const totalTilesX = this.terrain.chunkCountX * tilesPerSide;
+    const totalTilesY = this.terrain.chunkCountY * tilesPerSide;
+    const pixelCount = sourceSize * sourceSize;
+
+    const rawWater = new Float32Array(pixelCount);
+    const rawDeep = new Float32Array(pixelCount);
+    const rawBog = new Float32Array(pixelCount);
+    let hasWaterOrBog = false;
+
+    for (let ty = -margin; ty < tilesPerSide + margin; ty++) {
+      for (let tx = -margin; tx < tilesPerSide + margin; tx++) {
+        let gx = chunk.cx * tilesPerSide + tx;
+        let gy = chunk.cy * tilesPerSide + ty;
+        if (gx < 0) gx = 0;
+        else if (gx >= totalTilesX) gx = totalTilesX - 1;
+        if (gy < 0) gy = 0;
+        else if (gy >= totalTilesY) gy = totalTilesY - 1;
+
+        const cx = Math.floor(gx / tilesPerSide);
+        const cy = Math.floor(gy / tilesPerSide);
+        const neighbour = this.terrain.getChunk(cx, cy);
+        const idx = (ty + margin) * sourceSize + (tx + margin);
+        if (!neighbour?.terrainIds) continue;
+
+        const tileIdx =
+          (gy - cy * tilesPerSide) * tilesPerSide + (gx - cx * tilesPerSide);
+        const id = neighbour.terrainIds[tileIdx];
+
+        if (id === 0 || id === 4) {
+          rawWater[idx] = 1;
+          rawDeep[idx] = id === 4 ? 1 : 0.85;
+          hasWaterOrBog = true;
+        } else if (id === 1 || id === 3) {
+          rawWater[idx] = id === 3 ? 0.85 : 0.72;
+          rawDeep[idx] = 0.15;
+          hasWaterOrBog = true;
+        } else if (id === 5) {
+          rawBog[idx] = 1;
+          hasWaterOrBog = true;
+        }
+      }
+    }
+
+    if (!hasWaterOrBog) return;
+
+    const waterBlur = boxBlur(rawWater, sourceSize, 2);
+    const deepBlur = boxBlur(rawDeep, sourceSize, 2);
+    const bogBlur = boxBlur(rawBog, sourceSize, 2);
+
+    const frozen = this.season === 'winter' || this.season === 'winter_snow';
+    const subRes = 4; // 4 px per world tile (128x128 over chunk) -> fast & silky shorelines
+    const bufSize = tilesPerSide * subRes + 2;
+    const waterCanvas = this.getScratchCanvas('water', bufSize, bufSize);
+    const waterCtx = waterCanvas.getContext('2d');
+    if (!waterCtx) return;
+
+    const img = waterCtx.createImageData(bufSize, bufSize);
+    const data = img.data;
+    const seed = this.terrain.seed || 20261205;
+
+    const wetBank: Rgb = frozen ? { r: 58, g: 64, b: 68 } : { r: 32, g: 28, b: 22 };
+    const shallowTint: Rgb = frozen ? { r: 102, g: 132, b: 150 } : { r: 28, g: 56, b: 56 };
+    const midTint: Rgb = frozen ? { r: 126, g: 156, b: 174 } : { r: 16, g: 37, b: 42 };
+    const deepTint: Rgb = frozen ? { r: 148, g: 178, b: 196 } : { r: 9, g: 23, b: 29 };
+    const bogPool: Rgb = frozen ? { r: 104, g: 126, b: 140 } : { r: 22, g: 34, b: 27 };
+
+    for (let py = 0; py < bufSize; py++) {
+      const gx = margin - 0.25;
+      const gy = margin + py / subRes - 0.125;
+      for (let px = 0; px < bufSize; px++) {
+        const sx = gx + px / subRes;
+        const wx = chunk.originX + (sx - margin) * chunk.tileSize;
+        const wy = chunk.originY + (gy - margin) * chunk.tileSize;
+
+        const wBase = sampleBilinear(waterBlur, sourceSize, sx, gy);
+        const dBase = sampleBilinear(deepBlur, sourceSize, sx, gy);
+        const bBase = sampleBilinear(bogBlur, sourceSize, sx, gy);
+
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let a = 0;
+
+        if (wBase > 0.08) {
+          const shoreNoise = (fbm2D(wx * 0.015, wy * 0.015, seed + 409, 2) - 0.5) * 0.18;
+          const w = wBase + shoreNoise;
+          if (w > 0.14) {
+            if (w < 0.34) {
+              const t = (w - 0.14) / 0.2;
+              const bankMix = mixRgb(wetBank, shallowTint, t * 0.45);
+              r = bankMix.r;
+              g = bankMix.g;
+              b = bankMix.b;
+              a = Math.round((0.35 + t * 0.45) * 255);
+            } else if (w < 0.56) {
+              const t = (w - 0.34) / 0.22;
+              const col = mixRgb(shallowTint, midTint, t);
+              r = col.r;
+              g = col.g;
+              b = col.b;
+              a = Math.round((0.8 + t * 0.18) * 255);
+            } else {
+              const depthT = Math.min(1, dBase * 1.15);
+              const col = mixRgb(midTint, deepTint, depthT);
+              r = col.r;
+              g = col.g;
+              b = col.b;
+              a = 252;
+            }
+          }
+        } else if (bBase > 0.3) {
+          // Organic dark peat-bog pools in depressed bog hollows
+          const bogNoise = fbm2D(wx * 0.018, wy * 0.018, seed + 523, 2);
+          if (bogNoise > 0.57 && bBase > 0.48) {
+            const poolStrength = Math.min(1, (bogNoise - 0.57) * 5.2);
+            const col = mixRgb(wetBank, bogPool, poolStrength);
+            r = col.r;
+            g = col.g;
+            b = col.b;
+            a = Math.round((0.45 + poolStrength * 0.45) * 255);
+          }
+        }
+
+        const off = (py * bufSize + px) * 4;
+        data[off] = r;
+        data[off + 1] = g;
+        data[off + 2] = b;
+        data[off + 3] = a;
+      }
+    }
+
+    waterCtx.putImageData(img, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      waterCanvas,
+      0,
+      0,
+      bufSize,
+      bufSize,
+      GROUND_BLEED - 2,
+      GROUND_BLEED - 2,
+      chunk.size + 4,
+      chunk.size + 4
+    );
+
+    // Subtle surface ripples / ice hairline highlights & organic shoreline reeds
+    const random = mulberry32(hash32(chunk.cx, chunk.cy, 8821));
+    ctx.lineCap = 'round';
+
+    for (let ty = 0; ty < tilesPerSide; ty++) {
+      for (let tx = 0; tx < tilesPerSide; tx++) {
+        const idx = (ty + margin) * sourceSize + (tx + margin);
+        const wVal = waterBlur[idx];
+        const bVal = bogBlur[idx];
+        const lx = GROUND_BLEED + (tx + 0.5) * chunk.tileSize;
+        const ly = GROUND_BLEED + (ty + 0.5) * chunk.tileSize;
+        if (lx < -12 || ly < -12 || lx > textureSize + 12 || ly > textureSize + 12) continue;
+
+        if (wVal > 0.56 && random() < 0.24) {
+          const rx = lx + (random() - 0.5) * 12;
+          const ry = ly + (random() - 0.5) * 10;
+          const len = 7 + random() * 14;
+          ctx.strokeStyle = frozen
+            ? `rgba(225, 242, 252, ${0.14 + random() * 0.16})`
+            : `rgba(140, 185, 200, ${0.07 + random() * 0.08})`;
+          ctx.lineWidth = frozen ? 1.1 : 1.3;
+          ctx.beginPath();
+          ctx.moveTo(rx - len * 0.5, ry);
+          ctx.quadraticCurveTo(rx, ry - (frozen ? 0 : 1.5), rx + len * 0.5, ry + (frozen ? (random() - 0.5) * 4 : 0));
+          ctx.stroke();
+        } else if ((wVal > 0.18 && wVal < 0.42) || (bVal > 0.45 && random() < 0.16)) {
+          // Shore sedge / reed tufts & wet shoreline pebbles
+          if (random() < 0.36) {
+            const tx0 = lx + (random() - 0.5) * 14;
+            const ty0 = ly + (random() - 0.5) * 14;
+            const reedCol = frozen
+              ? 'rgba(130, 122, 100, 0.42)'
+              : 'rgba(66, 84, 46, 0.54)';
+            ctx.strokeStyle = reedCol;
+            ctx.lineWidth = 1.1;
+            const blades = 2 + Math.floor(random() * 3);
+            for (let b = 0; b < blades; b++) {
+              const ang = -Math.PI / 2 + (random() - 0.5) * 0.85;
+              const blen = 4 + random() * 5;
+              ctx.beginPath();
+              ctx.moveTo(tx0 + (b - 1) * 1.5, ty0);
+              ctx.lineTo(tx0 + Math.cos(ang) * blen, ty0 + Math.sin(ang) * blen);
+              ctx.stroke();
+            }
+          } else if (random() < 0.22) {
+            ctx.fillStyle = 'rgba(26, 28, 28, 0.42)';
+            ctx.beginPath();
+            ctx.ellipse(
+              lx + (random() - 0.5) * 12,
+              ly + (random() - 0.5) * 12,
+              2 + random() * 2,
+              1.4 + random() * 1.2,
+              random() * Math.PI,
+              0,
+              Math.PI * 2
+            );
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * 3(a): Adds soft radial soot clouds, wind-blown ash drifts, and scorch streaks
+   * across burnt tiles (terrain 11) without crisp repetitive spots.
+   */
+  private paintFixedMapBurntWashedLayers(
+    ctx: CanvasRenderingContext2D,
+    chunk: TerrainChunk,
+    textureSize: number
+  ): void {
+    const ids = chunk.terrainIds;
+    if (!ids) return;
+
+    let burntCount = 0;
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] === 11) burntCount++;
+    }
+    if (burntCount === 0) return;
+
+    const tilesPerSide = chunk.tilesPerSide;
+    ctx.save();
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const ncx = chunk.cx + dx;
+        const ncy = chunk.cy + dy;
+        const neighbour = this.terrain.getChunk(ncx, ncy);
+        if (!neighbour?.terrainIds) continue;
+
+        for (let i = 0; i < 12; i++) {
+          const rRng = mulberry32(hash32(ncx, ncy, 11093 + i * 97));
+          const worldX = ncx * chunk.size + rRng() * chunk.size;
+          const worldY = ncy * chunk.size + rRng() * chunk.size;
+          const r = 65 + rRng() * 115;
+          const stretch = 0.45 + rRng() * 0.35;
+          const angle = 0.35 + (rRng() - 0.5) * 0.5;
+          const isAsh = rRng() < 0.38;
+          const a = isAsh ? 0.045 + rRng() * 0.05 : 0.08 + rRng() * 0.08;
+
+          const tx = Math.min(tilesPerSide - 1, Math.max(0, Math.floor((worldX - ncx * chunk.size) / chunk.tileSize)));
+          const ty = Math.min(tilesPerSide - 1, Math.max(0, Math.floor((worldY - ncy * chunk.size) / chunk.tileSize)));
+          if (neighbour.terrainIds[ty * tilesPerSide + tx] !== 11) continue;
+
+          const lx = GROUND_BLEED + worldX - chunk.originX;
+          const ly = GROUND_BLEED + worldY - chunk.originY;
+          if (lx + r < 0 || ly + r < 0 || lx - r > textureSize || ly - r > textureSize) continue;
+
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(angle);
+          ctx.scale(1, stretch);
+          const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+          if (isAsh) {
+            grad.addColorStop(0, `rgba(110, 106, 98, ${a})`);
+            grad.addColorStop(0.55, `rgba(82, 78, 72, ${a * 0.45})`);
+            grad.addColorStop(1, 'rgba(82, 78, 72, 0)');
+          } else {
+            grad.addColorStop(0, `rgba(13, 10, 9, ${a})`);
+            grad.addColorStop(0.6, `rgba(21, 17, 14, ${a * 0.45})`);
+            grad.addColorStop(1, 'rgba(21, 17, 14, 0)');
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(-r, -r, r * 2, r * 2);
+          ctx.restore();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
   private paintTonalPatches(
     ctx: CanvasRenderingContext2D,
     chunk: TerrainChunk,
@@ -1074,14 +1982,55 @@ export class TerrainChunkRenderer {
     for (let ty = 0; ty < tilesPerSide; ty++) {
       for (let tx = 0; tx < tilesPerSide; tx++) {
         const index = ty * tilesPerSide + tx;
+        const terrainId = chunk.terrainIds?.[index];
+
+        // Skip floor grass/litter flecks over open water tiles
+        if (terrainId === 0 || terrainId === 1 || terrainId === 3 || terrainId === 4) {
+          continue;
+        }
+
+        const x = GROUND_BLEED + tx * tileSize + random() * tileSize;
+        const y = GROUND_BLEED + ty * tileSize + random() * tileSize;
+
+        // 3(a) Burnt soil micro-detail: fine charcoal/ash grit and sparse clustered charred splinters
+        if (terrainId === 11) {
+          const wx = chunk.originX + tx * tileSize;
+          const wy = chunk.originY + ty * tileSize;
+          const cluster = fbm2D(wx * 0.015, wy * 0.015, 7919, 2);
+
+          if (cluster > 0.45 && random() < 0.42) {
+            ctx.fillStyle = `rgba(11, 9, 8, ${0.28 + random() * 0.24})`;
+            ctx.fillRect(x, y, 1 + Math.floor(random() * 2), 1 + Math.floor(random() * 2));
+          } else if (cluster < 0.44 && random() < 0.24) {
+            ctx.fillStyle = `rgba(118, 114, 106, ${0.14 + random() * 0.12})`;
+            ctx.fillRect(x, y, 1 + Math.floor(random() * 2), 1);
+          }
+          if (cluster > 0.56 && random() < 0.14) {
+            const ang = (cluster - 0.5) * Math.PI * 2 + (random() - 0.5) * 0.7;
+            const len = 6 + random() * 9;
+            ctx.strokeStyle = 'rgba(13, 10, 9, 0.56)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(136, 132, 124, 0.24)';
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(x + 0.5, y + 0.5);
+            ctx.lineTo(x + Math.cos(ang) * len * 0.75 + 0.5, y + Math.sin(ang) * len * 0.75 + 0.5);
+            ctx.stroke();
+          }
+          continue;
+        }
+
         const mossW = (chunk.mossWeights[index] ?? 0) / 255;
         const soilW = (chunk.soilWeights[index] ?? 0) / 255;
         const litterW = (chunk.litterWeights[index] ?? 0) / 255;
         const snowAmount =
           (profile.snowCover * (chunk.snowMask[index] ?? 0)) / 255;
         const exposed = 1 - Math.min(1, snowAmount * 1.25);
-        const x = GROUND_BLEED + tx * tileSize + random() * tileSize;
-        const y = GROUND_BLEED + ty * tileSize + random() * tileSize;
 
         if (snowAmount > 0.35) {
           if (random() < 0.2) {
@@ -1226,236 +2175,6 @@ export class TerrainChunkRenderer {
     }
   }
 
-  /**
-   * Bakes the fixed map's static decor into the ground texture. Everything is a
-   * code-drawn placeholder for now; collision for logs comes from the capsule
-   * query in the simulation, and bridges from the ravine walkability test.
-   */
-  private drawFixedMapDecor(
-    ctx: CanvasRenderingContext2D,
-    chunk: TerrainChunk,
-    localOffset: number,
-    textureSize: number
-  ): void {
-    if (!this.terrain.hasFixedMap()) return;
-    const decor = this.terrain.getFixedChunkDecor(chunk.cx, chunk.cy);
-    const margin = 360;
-
-    const toLocalX = (x: number) => localOffset + x - chunk.originX;
-    const toLocalY = (y: number) => localOffset + y - chunk.originY;
-    const visible = (x: number, y: number, radius: number) =>
-      x + radius + margin > 0 &&
-      y + radius + margin > 0 &&
-      x - radius - margin < textureSize &&
-      y - radius - margin < textureSize;
-
-    for (const bridge of decor.bridges) {
-      const x = toLocalX(bridge.x);
-      const y = toLocalY(bridge.y);
-      const radius = bridge.lengthPx;
-      if (!visible(x, y, radius)) continue;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(bridge.angle + Math.PI / 2);
-      const halfW = bridge.lengthPx / 2;
-      const halfH = bridge.widthPx / 2;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.fillRect(-halfW + 4, -halfH + 5, bridge.lengthPx, bridge.widthPx);
-      ctx.fillStyle = '#5B4127';
-      ctx.fillRect(-halfW, -halfH, bridge.lengthPx, bridge.widthPx);
-      ctx.strokeStyle = '#3A2817';
-      ctx.lineWidth = 2;
-      for (let px = -halfW + 6; px < halfW; px += 13) {
-        ctx.beginPath();
-        ctx.moveTo(px, -halfH);
-        ctx.lineTo(px, halfH);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = '#7A5A36';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(-halfW, -halfH, bridge.lengthPx, bridge.widthPx);
-      ctx.restore();
-    }
-
-    for (const log of decor.logs) {
-      const x = toLocalX(log.x);
-      const y = toLocalY(log.y);
-      const radius = log.lengthPx / 2 + log.radiusPx;
-      if (!visible(x, y, radius)) continue;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(log.angle);
-      const halfLen = log.lengthPx / 2;
-      const r = log.radiusPx;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(4, 6, halfLen + r, r + 3, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#4B3520';
-      ctx.beginPath();
-      ctx.moveTo(-halfLen, -r);
-      ctx.lineTo(halfLen, -r);
-      ctx.arc(halfLen, 0, r, -Math.PI / 2, Math.PI / 2);
-      ctx.lineTo(-halfLen, r);
-      ctx.arc(-halfLen, 0, r, Math.PI / 2, -Math.PI / 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#2E2013';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-halfLen + r, 0);
-      ctx.lineTo(halfLen - r, 0);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(84, 112, 58, 0.5)';
-      ctx.beginPath();
-      ctx.ellipse(-halfLen * 0.2, -r * 0.4, halfLen * 0.4, r * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    for (const part of decor.vehicleParts) {
-      const x = toLocalX(part.x);
-      const y = toLocalY(part.y);
-      const radius = 300;
-      if (!visible(x, y, radius)) continue;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(part.angle);
-      if (part.type === 'fus') {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        ctx.beginPath();
-        ctx.ellipse(6, 8, 250, 58, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#7C8085';
-        ctx.beginPath();
-        ctx.moveTo(-230, -40);
-        ctx.quadraticCurveTo(-260, 0, -230, 40);
-        ctx.lineTo(180, 46);
-        ctx.quadraticCurveTo(250, 22, 270, 0);
-        ctx.quadraticCurveTo(250, -22, 180, -46);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#5A5E63';
-        ctx.fillRect(-80, -18, 150, 36);
-        ctx.fillStyle = '#2B2620';
-        ctx.beginPath();
-        ctx.ellipse(120, 0, 42, 26, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (part.type === 'wing') {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-        ctx.fillRect(-160, 6, 330, 22);
-        ctx.fillStyle = '#6C7075';
-        ctx.beginPath();
-        ctx.moveTo(-170, 0);
-        ctx.lineTo(150, -26);
-        ctx.lineTo(170, 8);
-        ctx.lineTo(-150, 22);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        ctx.fillStyle = '#3A332B';
-        ctx.fillRect(-18, -10, 36, 20);
-        ctx.fillStyle = '#55504A';
-        ctx.fillRect(-12, -5, 18, 9);
-      }
-      ctx.restore();
-    }
-
-    for (const bag of decor.luggage) {
-      const x = toLocalX(bag.x);
-      const y = toLocalY(bag.y);
-      if (!visible(x, y, 60)) continue;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(bag.angle);
-      const big = bag.type === 'mala_grande';
-      const w = big ? 46 : 34;
-      const h = big ? 30 : 24;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-      ctx.fillRect(-w / 2 + 3, -h / 2 + 4, w, h);
-      ctx.fillStyle = big ? '#3B4A63' : '#5B3A33';
-      ctx.fillRect(-w / 2, -h / 2, w, h);
-      ctx.strokeStyle = '#22252A';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-w / 2, -h / 2, w, h);
-      ctx.fillStyle = 'rgba(220, 210, 185, 0.45)';
-      ctx.fillRect(-w / 2 + 4, -2, w - 8, 4);
-      ctx.restore();
-    }
-
-    for (const element of decor.camp) {
-      const x = toLocalX(element.x);
-      const y = toLocalY(element.y);
-      if (!visible(x, y, 180)) continue;
-      ctx.save();
-      ctx.translate(x, y);
-      if (element.type.startsWith('barraca')) {
-        const w = 150;
-        const h = 110;
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-        ctx.beginPath();
-        ctx.moveTo(-w / 2 + 4, h / 2 + 4);
-        ctx.lineTo(w / 2 + 4, h / 2 + 4);
-        ctx.lineTo(4, -h / 2 + 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle =
-          element.type === 'barraca_de_pe_rasgada' ? '#5F6448' : '#4C5238';
-        ctx.beginPath();
-        ctx.moveTo(-w / 2, h / 2);
-        ctx.lineTo(w / 2, h / 2);
-        ctx.lineTo(0, -h / 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#2F3322';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      } else if (element.type === 'fogueira_antiga') {
-        ctx.fillStyle = '#23231F';
-        ctx.beginPath();
-        ctx.arc(0, 0, 38, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#5A5142';
-        ctx.lineWidth = 6;
-        for (let i = 0; i < 7; i++) {
-          const angle = (i / 7) * Math.PI * 2;
-          ctx.beginPath();
-          ctx.arc(Math.cos(angle) * 34, Math.sin(angle) * 34, 7, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      } else if (element.type === 'caixotes') {
-        ctx.fillStyle = '#5A4026';
-        ctx.fillRect(-46, -34, 92, 68);
-        ctx.strokeStyle = '#2F2113';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(-46, -34, 92, 68);
-        ctx.beginPath();
-        ctx.moveTo(-46, -34);
-        ctx.lineTo(46, 34);
-        ctx.moveTo(46, -34);
-        ctx.lineTo(-46, 34);
-        ctx.stroke();
-      } else if (element.type === 'placa_vardenia') {
-        ctx.fillStyle = '#8C8678';
-        ctx.fillRect(-42, -6, 84, 12);
-        ctx.fillStyle = '#4A4438';
-        ctx.fillRect(-48, -14, 6, 34);
-      } else if (element.type === 'latrina') {
-        ctx.fillStyle = '#4C4234';
-        ctx.fillRect(-26, -30, 52, 60);
-        ctx.strokeStyle = '#2A241B';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(-26, -30, 52, 60);
-      } else {
-        ctx.fillStyle = '#4E4638';
-        ctx.beginPath();
-        ctx.arc(0, 0, 22, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-  }
-
   private drawObstacle(
     ctx: CanvasRenderingContext2D,
     obstacle: ZoneObstacleDef,
@@ -1552,46 +2271,54 @@ export class TerrainChunkRenderer {
     playerY: number,
     deltaSeconds: number
   ): void {
-    const dt = Math.min(0.05, Math.max(0.001, deltaSeconds));
-    const fadeBlend = Math.min(1, dt * 10);
-    const triggerPad = this.zone.playerCollisionRadius * 0.7;
-
-    for (const visual of this.loaded.values()) {
-      for (const tree of visual.trees) {
-        if (tree.def.kind === 'bush') {
-          tree.canopy.setAlpha(1);
-          continue;
-        }
-        const distance = Math.hypot(playerX - tree.def.x, playerY - tree.def.y);
-        const isUnderCanopy = distance < tree.def.canopyRadius + triggerPad;
-        const isBare =
-          (this.season === 'winter' || this.season === 'winter_snow') &&
-          tree.def.winterBare;
-        const targetAlpha = isUnderCanopy ? (isBare ? 0.42 : 0.34) : 1;
-        tree.alpha += (targetAlpha - tree.alpha) * fadeBlend;
-        tree.canopy.setAlpha(tree.alpha);
-      }
+    for (const entry of this.nearSprites.values()) {
+      const targetAlpha = computeCanopyTargetAlpha(
+        entry.def,
+        playerX,
+        playerY,
+        this.season,
+        this.zone.playerCollisionRadius
+      );
+      entry.alpha = blendCanopyAlpha(entry.alpha, targetAlpha, deltaSeconds);
+      entry.sprite.setAlpha(entry.alpha);
     }
   }
 
   getStats(): TerrainRendererStats {
     let visibleGround = 0;
-    let treeSprites = 0;
+    let visibleUnder = 0;
+    let visibleSubTiles = 0;
     let propSprites = 0;
     let visibleTrees = 0;
     let visibleBushes = 0;
     let visibleProps = 0;
-    const lodTrees = 0;
+    let lodTrees = 0;
+    let dirtySubTiles = 0;
 
     for (const visual of this.loaded.values()) {
       if (visual.groundInView) visibleGround++;
-      for (const tree of visual.trees) {
-        if (!tree.inView) continue;
-        if (tree.def.kind === 'bush') visibleBushes++;
-        else visibleTrees++;
-        const trunkCount = tree.trunk ? 1 : 0;
-        treeSprites += trunkCount + 2;
+      if (visual.underInView) {
+        visibleUnder++;
+        if (this.debugVisibility.bushes) {
+          visibleBushes += visual.centerBushesCount;
+        }
       }
+
+      for (const sub of visual.subTiles) {
+        if (sub.dirty) dirtySubTiles++;
+        if (!sub.inView || !this.debugVisibility.trees) continue;
+        visibleSubTiles++;
+        const centerCount = sub.centerTrees.length;
+        visibleTrees += centerCount;
+        if (sub.lod) {
+          for (const tree of sub.centerTrees) {
+            if (!this.nearSprites.has(tree.id)) {
+              lodTrees++;
+            }
+          }
+        }
+      }
+
       for (const prop of visual.props) {
         if (!prop.inView) continue;
         visibleProps++;
@@ -1599,24 +2326,96 @@ export class TerrainChunkRenderer {
       }
     }
 
+    let visibleNearSprites = 0;
+    if (this.debugVisibility.trees) {
+      for (const entry of this.nearSprites.values()) {
+        if (entry.sprite.visible) visibleNearSprites++;
+      }
+    }
+
+    const totalTreeSprites = visibleSubTiles + visibleUnder + visibleNearSprites;
+
     return {
       chunksLoaded: this.loaded.size,
       totalChunks: this.totalChunks,
-      groundTextures: this.loaded.size,
-      treeSprites,
+      groundTextures: this.createdChunkTextureKeys.size,
+      treeSprites: totalTreeSprites,
       propSprites,
       visibleTrees,
       visibleBushes,
       visibleProps,
       visibleObjects: visibleTrees + visibleBushes + visibleProps,
-      bakeQueue: this.pendingRebake.size,
+      bakeQueue:
+        this.pendingGroundRebake.size +
+        this.pendingUnderRebake.size +
+        dirtySubTiles,
       lastBakeMs: this.lastBakeMs,
       drawCalls:
         visibleGround +
-        treeSprites +
+        totalTreeSprites +
         propSprites +
         (this.pathMapVisible && this.pathMapImage ? 1 : 0),
       lodTrees,
+    };
+  }
+
+  debugInspect(): unknown {
+    const subTiles: unknown[] = [];
+    for (const visual of this.loaded.values()) {
+      for (const sub of visual.subTiles) {
+        if (!sub.inView) continue;
+        const canvas = (this.scene.textures.get(sub.texKey)?.getSourceImage() as HTMLCanvasElement | undefined);
+        let grid: Record<string, number[]> | null = null;
+        if (canvas && visual.cx === 63 && visual.cy === 50 && sub.sx === 1 && sub.sy === 0) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            grid = {
+              p160_160: Array.from(ctx.getImageData(160, 160, 1, 1).data),
+              p216_217: Array.from(ctx.getImageData(216, 217, 1, 1).data),
+              p230_240: Array.from(ctx.getImageData(230, 240, 1, 1).data),
+              p245_200: Array.from(ctx.getImageData(245, 200, 1, 1).data),
+            };
+          }
+        }
+        const tex = this.scene.textures.get(sub.texKey);
+        const glTex = (tex?.source?.[0]?.glTexture as { webGLTexture?: unknown; width?: number; height?: number } | null);
+        subTiles.push({
+          cx: visual.cx,
+          cy: visual.cy,
+          sx: sub.sx,
+          sy: sub.sy,
+          ox: sub.originX,
+          oy: sub.originY,
+          texKey: sub.texKey,
+          imgTexKey: sub.image?.texture?.key,
+          lod: sub.lod,
+          dirty: sub.dirty,
+          nearDirty: sub.nearDirty,
+          visible: sub.image?.visible,
+          depth: sub.image?.depth,
+          cw: canvas?.width,
+          ch: canvas?.height,
+          hasGlTex: Boolean(glTex?.webGLTexture),
+          glW: glTex?.width,
+          glH: glTex?.height,
+          grid,
+        });
+      }
+    }
+    const near = Array.from(this.nearSprites.entries()).map(([id, e]) => ({
+      id,
+      x: Math.round(e.def.x),
+      y: Math.round(e.def.y),
+      r: Math.round(e.def.canopyRadius),
+      alpha: Math.round(e.alpha * 100) / 100,
+      visible: e.sprite.visible,
+      depth: e.sprite.depth,
+      tex: e.sprite.texture?.key,
+    }));
+    return {
+      rendererType: this.scene.game.renderer.type,
+      subTiles,
+      near,
     };
   }
 
@@ -1633,14 +2432,33 @@ export class TerrainChunkRenderer {
       this.unloadChunk(visual);
     }
     this.loaded.clear();
-    this.pendingRebake.clear();
-    this.createdGroundKeys.clear();
+    this.pendingGroundRebake.clear();
+    this.pendingUnderRebake.clear();
+
+    for (const entry of this.nearSprites.values()) {
+      entry.sprite.destroy();
+    }
+    this.nearSprites.clear();
+
+    for (const sprite of this.freeSpritePool) {
+      sprite.destroy();
+    }
+    this.freeSpritePool.length = 0;
+
+    for (const key of this.createdChunkTextureKeys) {
+      if (this.scene.textures.exists(key)) {
+        this.scene.textures.remove(key);
+      }
+    }
+    this.createdChunkTextureKeys.clear();
+
     this.pathMapImage?.destroy();
     this.pathMapImage = null;
     if (this.pathMapKey && this.scene.textures.exists(this.pathMapKey)) {
       this.scene.textures.remove(this.pathMapKey);
     }
     this.pathMapKey = null;
+
     this.propFactory.destroy();
     this.treeFactory.destroy();
   }

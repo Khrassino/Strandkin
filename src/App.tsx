@@ -483,6 +483,7 @@ export default function App() {
               registry={registry}
               profile={characterProfile}
               selectedDifficulty={selectedDifficulty}
+              selectedMapId={settings.mapId}
               onChangeProfile={handleUpdateCharacterProfile}
               onEnterWorld={handleEnterWorldFromCreator}
               onBack={() => {

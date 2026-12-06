@@ -53,6 +53,11 @@ export interface TerrainChunk {
   tintG?: Uint8Array;
   tintB?: Uint8Array;
   tintA?: Uint8Array;
+  /**
+   * Optional fixed-map terrain id per tile (`data/terrain_map.json`).
+   * Used by the renderer to paint distinct burnt ground, water, and bog details.
+   */
+  terrainIds?: Uint8Array;
   trees: ZoneTreeDef[];
   props: ZonePropDef[];
   obstacles: ZoneObstacleDef[];
