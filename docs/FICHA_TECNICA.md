@@ -54,21 +54,23 @@ Os valores ativos abaixo são **valores de teste de jogabilidade**. A coluna **R
 | Modo | Tecla | Valores de teste de jogabilidade | px/s | 100 m | Custo de vigor | Duração com vigor cheio | Referência realista |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Parado (`idle`) | — | 0 | 0 | — | 0 | — | 0 km/h |
-| Caminhada (`walk`) | WASD | 6,5 km/h | 72,2 | 55,4 s | 0 | — | 4 km/h |
-| Corrida leve (`lightRun`) | Shift | 10 km/h | 111,1 | 36 s | 1,0/s | 100 s | 6,5 km/h |
+| Caminhada (`walk`) | WASD | 8,5 km/h | 94,4 | ≈42,4 s | 0 | — | 4 km/h |
+| Corrida leve (`lightRun`) | Shift | 14 km/h | 155,6 | ≈25,7 s | 2,5/s *(Nível 3 · Normal)* | 40 s | 6,5 km/h |
 | Corrida intensa (`intenseRun`) | Shift + Espaço *(desativada)* | Desativada (`"enabled": false`) | — | — | 3,5/s *(inativo)* | — | 10 km/h |
 
 Regras:
 
-- Andar **não gasta** vigor e **regenera 2,5/s**.
-- Parado regenera **5/s**.
+- Andar **não gasta** vigor e regenera **1,0/s** (base).
+- Parado regenera **2,0/s** (base — sempre mais rápido do que caminhando).
+- Ambas as taxas de recuperação são multiplicadas pelo **condicionamento** e pelo **peso corporal**.
 - Correr não regenera.
 - Ao chegar a **0**, o personagem fica **esgotado** e é forçado a andar.
-- O esgotamento termina quando o vigor volta a **25** (≈10 s andando ou ≈5 s parado).
+- O esgotamento termina quando o vigor volta a **25** (≈12,5 s parado ou ≈25 s andando na taxa base).
+- Fadiga baixa aciona pós-processamento procedural sutil independente da câmera (vinheta periférica orgânica, dessaturação progressiva e oscilação lenta de luminosidade, moduladas suavemente pelo vigor e consumo).
 - Passagens estreitas (**squeeze**) forçam caminhada e multiplicam a velocidade por **0,5**.
 - O vigor não é salvo: ao carregar um save ele volta a **100**.
 
-## 5. Multiplicadores de velocidade
+## 5. Multiplicadores de velocidade e vigor
 
 A velocidade final é:
 
@@ -91,14 +93,39 @@ A neve é aplicada quando a cobertura efetiva (máscara do tile × cobertura da 
 ### 5.2 Carga (`data/movement.json`)
 
 ```text
-multiplicador_carga = max(0,6; 1 − 0,4 × carga)
+multiplicador_velocidade_carga = max(0,6; 1 − 0,4 × carga)
+multiplicador_vigor_carga      = 1 + 0,5 × carga
 ```
 
-`carga` é normalizada em 0–1 (`carryLoadRatio`). Ainda não há inventário; o controle existe no painel **F3** para testes.
+`carga` é normalizada em 0–1 (`carryLoadRatio`). Conforme o peso se aproxima do máximo suportado (`1,0`), a velocidade cai até `0,6×` e o custo de vigor sobe linearmente até `1,5×`. O controle existe no painel **F3** para testes.
 
-### 5.3 Traços
+### 5.3 Condicionamento físico (`data/movement.json`)
 
-O traço com flag **`odds_stamina_drain`** multiplica apenas o **custo** de vigor:
+Base estrutural para o futuro sistema de capacidades/habilidades, ajustável no **F3** (aba *Físico*):
+
+| Nível | Nome | Custo de corrida leve | Vel. corrida | Recup. vigor | Duração (100 de vigor, Eutrófico, carga 0%) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Sedentário | 5,0/s | 0,8× | 0,60× | 20 s |
+| 2 | Fora de forma | 3,5/s | 0,9× | 0,80× | ≈28,6 s |
+| 3 | Normal *(padrão)* | 2,5/s | 1,0× | 1,00× | 40 s |
+| 4 | Ativo | 1,5/s | 1,1× | 1,20× | ≈66,7 s |
+| 5 | Atlético | 1,0/s | 1,2× | 1,40× | 100 s |
+
+### 5.4 Peso corporal (`data/movement.json`)
+
+Define a velocidade base da corrida leve (km/h) e os multiplicadores de consumo e recuperação de vigor, também ajustável na aba *Físico* do **F3**:
+
+| Nível | Nome | Base corrida | Multiplicador de vigor | Recup. vigor |
+| --- | --- | --- | --- | --- |
+| 1 | Esquelético | 15,0 km/h | 0,80× | 1,20× |
+| 2 | Magro | 14,5 km/h | 0,90× | 1,10× |
+| 3 | Eutrófico *(padrão)* | 14,0 km/h | 1,00× | 1,00× |
+| 4 | Sobrepeso | 13,5 km/h | 1,20× | 0,90× |
+| 5 | Obeso | 13,0 km/h | 1,40× | 0,80× |
+
+### 5.5 Traços
+
+O traço com flag **`odds_stamina_drain`** multiplica o **custo** de vigor junto com condicionamento, peso e carga:
 
 | Traço | Flag |
 | --- | --- |

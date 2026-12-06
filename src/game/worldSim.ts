@@ -1,6 +1,8 @@
 import { normalizeAngle } from './characterBody';
 import {
+  BodyWeightLevelId,
   CollisionCatalog,
+  ConditioningLevelId,
   ContentRegistry,
   MovementCatalog,
   TerrainSpeedCatalog,
@@ -12,6 +14,9 @@ import { GameEventBus, WorldInputEvent, WorldStateUpdatedEvent } from './events'
 import {
   clampUnit,
   isMovementModeEnabled,
+  resolveBodyWeightLevelDef,
+  resolveConditioningLevelDef,
+  resolveEffectiveStaminaDrainPerSecond,
   resolveMovementSpeedPxPerSecond,
   resolveStaminaDrainMultiplier,
   resolveTerrainSpeedMultiplier,
@@ -37,9 +42,12 @@ export interface WorldPlayerState {
   speedMultiplier: number;
   sidewaysAngle: number | null;
   stamina: number;
+  staminaDrainRate: number;
   movementMode: 'idle' | 'walk' | 'lightRun' | 'intenseRun';
   exhausted: boolean;
   carryLoadRatio: number;
+  conditioningLevel: ConditioningLevelId;
+  bodyWeightLevel: BodyWeightLevelId;
 }
 
 export interface WorldSimulationConfig {
@@ -48,6 +56,8 @@ export interface WorldSimulationConfig {
   terrainSpeed: TerrainSpeedCatalog;
   staminaDrainMultiplier?: number;
   carryLoadRatio?: number;
+  conditioningLevel?: ConditioningLevelId;
+  bodyWeightLevel?: BodyWeightLevelId;
   season?: TreeSeasonId;
   stamina?: number;
 }
@@ -215,9 +225,18 @@ export class WorldSimulation {
       speedMultiplier: 1,
       sidewaysAngle: null,
       stamina: this.initialStamina,
+      staminaDrainRate: 0,
       movementMode: 'idle',
       exhausted: false,
       carryLoadRatio: clampUnit(config?.carryLoadRatio ?? 0),
+      conditioningLevel: resolveConditioningLevelDef(
+        config?.conditioningLevel,
+        this.movement
+      ).id,
+      bodyWeightLevel: resolveBodyWeightLevelDef(
+        config?.bodyWeightLevel,
+        this.movement
+      ).id,
     };
   }
 
@@ -235,6 +254,18 @@ export class WorldSimulation {
     return clamped;
   }
 
+  setConditioningLevel(level: ConditioningLevelId): ConditioningLevelId {
+    const resolved = resolveConditioningLevelDef(level, this.movement).id;
+    this.state = { ...this.state, conditioningLevel: resolved };
+    return resolved;
+  }
+
+  setBodyWeightLevel(level: BodyWeightLevelId): BodyWeightLevelId {
+    const resolved = resolveBodyWeightLevelDef(level, this.movement).id;
+    this.state = { ...this.state, bodyWeightLevel: resolved };
+    return resolved;
+  }
+
   setStaminaDrainMultiplier(multiplier: number): void {
     this.staminaDrainMultiplier = Math.max(0, multiplier);
   }
@@ -244,6 +275,7 @@ export class WorldSimulation {
     this.state = {
       ...this.state,
       stamina: this.initialStamina,
+      staminaDrainRate: 0,
       exhausted: false,
       movementMode: 'idle',
     };
@@ -284,6 +316,15 @@ export class WorldSimulation {
       exhausted: this.state.exhausted,
     });
 
+    const staminaDrainRate = resolveEffectiveStaminaDrainPerSecond({
+      mode: movementMode,
+      conditioningLevel: this.state.conditioningLevel,
+      bodyWeightLevel: this.state.bodyWeightLevel,
+      carryLoadRatio: this.state.carryLoadRatio,
+      drainMultiplier: this.staminaDrainMultiplier,
+      catalog: this.movement,
+    });
+
     const staminaStep = stepStamina({
       stamina: this.state.stamina,
       exhausted: this.state.exhausted,
@@ -291,6 +332,9 @@ export class WorldSimulation {
       moving,
       dt,
       drainMultiplier: this.staminaDrainMultiplier,
+      conditioningLevel: this.state.conditioningLevel,
+      bodyWeightLevel: this.state.bodyWeightLevel,
+      carryLoadRatio: this.state.carryLoadRatio,
       catalog: this.movement,
     });
 
@@ -314,6 +358,8 @@ export class WorldSimulation {
       terrainMultiplier,
       carryLoadRatio: this.state.carryLoadRatio,
       passageMultiplier,
+      conditioningLevel: this.state.conditioningLevel,
+      bodyWeightLevel: this.state.bodyWeightLevel,
     });
 
     let nextX = this.state.x + mx * speed * dt;
@@ -477,9 +523,12 @@ export class WorldSimulation {
       speedMultiplier: activePassage?.speedMultiplier ?? 1,
       sidewaysAngle: activePassage?.sidewaysAngle ?? null,
       stamina: staminaStep.stamina,
+      staminaDrainRate,
       movementMode,
       exhausted: staminaStep.exhausted,
       carryLoadRatio: this.state.carryLoadRatio,
+      conditioningLevel: this.state.conditioningLevel,
+      bodyWeightLevel: this.state.bodyWeightLevel,
     };
 
     return this.getState();
@@ -571,6 +620,22 @@ export function createWorldSystemsBridge(
     bus.emit('world:stateUpdated', sim.getState());
   });
 
+  const unsubConditioning = bus.on(
+    'world:conditioningChangeRequested',
+    ({ level }) => {
+      sim.setConditioningLevel(level);
+      bus.emit('world:stateUpdated', sim.getState());
+    }
+  );
+
+  const unsubBodyWeight = bus.on(
+    'world:bodyWeightChangeRequested',
+    ({ level }) => {
+      sim.setBodyWeightLevel(level);
+      bus.emit('world:stateUpdated', sim.getState());
+    }
+  );
+
   const unsubSave = bus.on('save:requested', ({ slotIndex }) => {
     const existingSlots: SaveSlotRecord[] = loadSaveSlots(storage, registry);
     const updatedAtIso = new Date().toISOString();
@@ -615,6 +680,8 @@ export function createWorldSystemsBridge(
       unsubInput();
       unsubSeason();
       unsubCarryLoad();
+      unsubConditioning();
+      unsubBodyWeight();
       unsubSave();
       unsubPresetSwitch();
     },

@@ -5,17 +5,17 @@
   "stamina": {
     "max": 100,
     "exhaustedUntil": 25,
-    "idleRegenPerSecond": 5,
-    "walkRegenPerSecond": 2.5
+    "idleRegenPerSecond": 2,
+    "walkRegenPerSecond": 1
   },
   "modes": {
     "walk": {
-      "speedKmh": 6.5,
+      "speedKmh": 8.5,
       "staminaCostPerSecond": 0
     },
     "lightRun": {
-      "speedKmh": 10,
-      "staminaCostPerSecond": 1.0
+      "speedKmh": 14,
+      "staminaCostPerSecond": 2.5
     },
     "intenseRun": {
       "enabled": false,
@@ -25,6 +25,127 @@
   },
   "carryLoad": {
     "minSpeedMultiplier": 0.6,
-    "fullLoadSpeedPenalty": 0.4
+    "fullLoadSpeedPenalty": 0.4,
+    "fullLoadStaminaDrainBonus": 0.5
+  },
+  "conditioning": {
+    "defaultLevelId": "normal",
+    "levels": [
+      {
+        "id": "sedentary",
+        "level": 1,
+        "label": {
+          "pt-BR": "Sedentário",
+          "en": "Sedentary"
+        },
+        "staminaCostPerSecond": 5.0,
+        "runSpeedMultiplier": 0.8,
+        "staminaRegenMultiplier": 0.6
+      },
+      {
+        "id": "out_of_shape",
+        "level": 2,
+        "label": {
+          "pt-BR": "Fora de forma",
+          "en": "Out of shape"
+        },
+        "staminaCostPerSecond": 3.5,
+        "runSpeedMultiplier": 0.9,
+        "staminaRegenMultiplier": 0.8
+      },
+      {
+        "id": "normal",
+        "level": 3,
+        "label": {
+          "pt-BR": "Normal",
+          "en": "Normal"
+        },
+        "staminaCostPerSecond": 2.5,
+        "runSpeedMultiplier": 1.0,
+        "staminaRegenMultiplier": 1.0
+      },
+      {
+        "id": "active",
+        "level": 4,
+        "label": {
+          "pt-BR": "Ativo",
+          "en": "Active"
+        },
+        "staminaCostPerSecond": 1.5,
+        "runSpeedMultiplier": 1.1,
+        "staminaRegenMultiplier": 1.2
+      },
+      {
+        "id": "athletic",
+        "level": 5,
+        "label": {
+          "pt-BR": "Atlético",
+          "en": "Athletic"
+        },
+        "staminaCostPerSecond": 1.0,
+        "runSpeedMultiplier": 1.2,
+        "staminaRegenMultiplier": 1.4
+      }
+    ]
+  },
+  "bodyWeight": {
+    "defaultLevelId": "eutrophic",
+    "levels": [
+      {
+        "id": "skeletal",
+        "level": 1,
+        "label": {
+          "pt-BR": "Esquelético",
+          "en": "Skeletal"
+        },
+        "runBaseSpeedKmh": 15,
+        "staminaDrainMultiplier": 0.8,
+        "staminaRegenMultiplier": 1.2
+      },
+      {
+        "id": "lean",
+        "level": 2,
+        "label": {
+          "pt-BR": "Magro",
+          "en": "Lean"
+        },
+        "runBaseSpeedKmh": 14.5,
+        "staminaDrainMultiplier": 0.9,
+        "staminaRegenMultiplier": 1.1
+      },
+      {
+        "id": "eutrophic",
+        "level": 3,
+        "label": {
+          "pt-BR": "Eutrófico",
+          "en": "Eutrophic"
+        },
+        "runBaseSpeedKmh": 14,
+        "staminaDrainMultiplier": 1.0,
+        "staminaRegenMultiplier": 1.0
+      },
+      {
+        "id": "overweight",
+        "level": 4,
+        "label": {
+          "pt-BR": "Sobrepeso",
+          "en": "Overweight"
+        },
+        "runBaseSpeedKmh": 13.5,
+        "staminaDrainMultiplier": 1.2,
+        "staminaRegenMultiplier": 0.9
+      },
+      {
+        "id": "obese",
+        "level": 5,
+        "label": {
+          "pt-BR": "Obeso",
+          "en": "Obese"
+        },
+        "runBaseSpeedKmh": 13,
+        "staminaDrainMultiplier": 1.4,
+        "staminaRegenMultiplier": 0.8
+      }
+    ]
   }
 }

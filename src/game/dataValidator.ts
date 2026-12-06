@@ -1871,11 +1871,42 @@ export interface TerrainDensityCatalog {
 
 export type MovementModeId = 'idle' | 'walk' | 'lightRun' | 'intenseRun';
 export type LocomotionModeId = Exclude<MovementModeId, 'idle'>;
+export type ConditioningLevelId =
+  | 'sedentary'
+  | 'out_of_shape'
+  | 'normal'
+  | 'active'
+  | 'athletic';
+
+export type BodyWeightLevelId =
+  | 'skeletal'
+  | 'lean'
+  | 'eutrophic'
+  | 'overweight'
+  | 'obese';
 
 export interface MovementModeDef {
   enabled?: boolean;
   speedKmh: number;
   staminaCostPerSecond: number;
+}
+
+export interface ConditioningLevelDef {
+  id: ConditioningLevelId;
+  level: number;
+  label: LocalizedText;
+  staminaCostPerSecond: number;
+  runSpeedMultiplier: number;
+  staminaRegenMultiplier: number;
+}
+
+export interface BodyWeightLevelDef {
+  id: BodyWeightLevelId;
+  level: number;
+  label: LocalizedText;
+  runBaseSpeedKmh: number;
+  staminaDrainMultiplier: number;
+  staminaRegenMultiplier: number;
 }
 
 export interface MovementCatalog {
@@ -1896,6 +1927,15 @@ export interface MovementCatalog {
   carryLoad: {
     minSpeedMultiplier: number;
     fullLoadSpeedPenalty: number;
+    fullLoadStaminaDrainBonus: number;
+  };
+  conditioning: {
+    defaultLevelId: ConditioningLevelId;
+    levels: ConditioningLevelDef[];
+  };
+  bodyWeight: {
+    defaultLevelId: BodyWeightLevelId;
+    levels: BodyWeightLevelDef[];
   };
 }
 
@@ -2477,6 +2517,13 @@ export function validateMovementCatalog(
     'stamina.walkRegenPerSecond',
     staminaRaw.walkRegenPerSecond
   );
+  if (idleRegenPerSecond <= walkRegenPerSecond) {
+    throw new ContentValidationError(
+      file,
+      'stamina.idleRegenPerSecond',
+      'Standing still must regenerate stamina faster than walking.'
+    );
+  }
 
   const modesRaw = assertObject(file, 'modes', root.modes);
   const walk = parseMovementMode(file, 'modes.walk', modesRaw.walk);
@@ -2505,7 +2552,7 @@ export function validateMovementCatalog(
       'Light run must be at least as fast as walking.'
     );
   }
-  if (lightRun.speedKmh > intenseRun.speedKmh) {
+  if (intenseRun.enabled !== false && lightRun.speedKmh > intenseRun.speedKmh) {
     throw new ContentValidationError(
       file,
       'modes.intenseRun.speedKmh',
@@ -2524,6 +2571,177 @@ export function validateMovementCatalog(
     'carryLoad.fullLoadSpeedPenalty',
     carryRaw.fullLoadSpeedPenalty
   );
+  const fullLoadStaminaDrainBonus = assertNonNegativeNumber(
+    file,
+    'carryLoad.fullLoadStaminaDrainBonus',
+    carryRaw.fullLoadStaminaDrainBonus
+  );
+
+  const conditioningRaw = assertObject(file, 'conditioning', root.conditioning);
+  const defaultLevelIdRaw = assertNonEmptyString(
+    file,
+    'conditioning.defaultLevelId',
+    conditioningRaw.defaultLevelId
+  );
+  const levelsRaw = assertNonEmptyArray(
+    file,
+    'conditioning.levels',
+    conditioningRaw.levels
+  );
+  const validConditioningIds: readonly ConditioningLevelId[] = [
+    'sedentary',
+    'out_of_shape',
+    'normal',
+    'active',
+    'athletic',
+  ];
+  const seenLevelIds = new Set<string>();
+  const levels: ConditioningLevelDef[] = levelsRaw.map((entry, idx) => {
+    const itemField = `conditioning.levels[${idx}]`;
+    const obj = assertObject(file, itemField, entry);
+    const id = assertNonEmptyString(file, `${itemField}.id`, obj.id);
+    if (!(validConditioningIds as readonly string[]).includes(id)) {
+      throw new ContentValidationError(
+        file,
+        `${itemField}.id`,
+        `Unsupported conditioning level id "${id}".`
+      );
+    }
+    if (seenLevelIds.has(id)) {
+      throw new ContentValidationError(
+        file,
+        `${itemField}.id`,
+        `Duplicate conditioning level id "${id}".`
+      );
+    }
+    seenLevelIds.add(id);
+
+    const level = assertPositiveNumber(file, `${itemField}.level`, obj.level);
+    if (!Number.isInteger(level)) {
+      throw new ContentValidationError(
+        file,
+        `${itemField}.level`,
+        'Conditioning level must be a positive integer.'
+      );
+    }
+    const label = assertLocalizedText(file, `${itemField}.label`, obj.label);
+    const staminaCostPerSecond = assertPositiveNumber(
+      file,
+      `${itemField}.staminaCostPerSecond`,
+      obj.staminaCostPerSecond
+    );
+    const runSpeedMultiplier = assertPositiveNumber(
+      file,
+      `${itemField}.runSpeedMultiplier`,
+      obj.runSpeedMultiplier
+    );
+    const staminaRegenMultiplier = assertPositiveNumber(
+      file,
+      `${itemField}.staminaRegenMultiplier`,
+      obj.staminaRegenMultiplier
+    );
+
+    return {
+      id: id as ConditioningLevelId,
+      level,
+      label,
+      staminaCostPerSecond,
+      runSpeedMultiplier,
+      staminaRegenMultiplier,
+    };
+  });
+
+  if (!seenLevelIds.has(defaultLevelIdRaw)) {
+    throw new ContentValidationError(
+      file,
+      'conditioning.defaultLevelId',
+      `Default conditioning level "${defaultLevelIdRaw}" was not found in conditioning.levels.`
+    );
+  }
+
+  const bodyWeightRaw = assertObject(file, 'bodyWeight', root.bodyWeight);
+  const defaultBodyWeightIdRaw = assertNonEmptyString(
+    file,
+    'bodyWeight.defaultLevelId',
+    bodyWeightRaw.defaultLevelId
+  );
+  const bodyWeightLevelsRaw = assertNonEmptyArray(
+    file,
+    'bodyWeight.levels',
+    bodyWeightRaw.levels
+  );
+  const validBodyWeightIds: readonly BodyWeightLevelId[] = [
+    'skeletal',
+    'lean',
+    'eutrophic',
+    'overweight',
+    'obese',
+  ];
+  const seenWeightIds = new Set<string>();
+  const bodyWeightLevels: BodyWeightLevelDef[] = bodyWeightLevelsRaw.map(
+    (entry, idx) => {
+      const itemField = `bodyWeight.levels[${idx}]`;
+      const obj = assertObject(file, itemField, entry);
+      const id = assertNonEmptyString(file, `${itemField}.id`, obj.id);
+      if (!(validBodyWeightIds as readonly string[]).includes(id)) {
+        throw new ContentValidationError(
+          file,
+          `${itemField}.id`,
+          `Unsupported body weight level id "${id}".`
+        );
+      }
+      if (seenWeightIds.has(id)) {
+        throw new ContentValidationError(
+          file,
+          `${itemField}.id`,
+          `Duplicate body weight level id "${id}".`
+        );
+      }
+      seenWeightIds.add(id);
+
+      const level = assertPositiveNumber(file, `${itemField}.level`, obj.level);
+      if (!Number.isInteger(level)) {
+        throw new ContentValidationError(
+          file,
+          `${itemField}.level`,
+          'Body weight level must be a positive integer.'
+        );
+      }
+      const label = assertLocalizedText(file, `${itemField}.label`, obj.label);
+      const runBaseSpeedKmh = assertPositiveNumber(
+        file,
+        `${itemField}.runBaseSpeedKmh`,
+        obj.runBaseSpeedKmh
+      );
+      const staminaDrainMultiplier = assertPositiveNumber(
+        file,
+        `${itemField}.staminaDrainMultiplier`,
+        obj.staminaDrainMultiplier
+      );
+      const staminaRegenMultiplier = assertPositiveNumber(
+        file,
+        `${itemField}.staminaRegenMultiplier`,
+        obj.staminaRegenMultiplier
+      );
+
+      return {
+        id: id as BodyWeightLevelId,
+        level,
+        label,
+        runBaseSpeedKmh,
+        staminaDrainMultiplier,
+        staminaRegenMultiplier,
+      };
+    }
+  );
+
+  if (!seenWeightIds.has(defaultBodyWeightIdRaw)) {
+    throw new ContentValidationError(
+      file,
+      'bodyWeight.defaultLevelId',
+      `Default body weight level "${defaultBodyWeightIdRaw}" was not found in bodyWeight.levels.`
+    );
+  }
 
   return {
     scale: { pixelsPerMeter },
@@ -2534,7 +2752,19 @@ export function validateMovementCatalog(
       walkRegenPerSecond,
     },
     modes: { walk, lightRun, intenseRun },
-    carryLoad: { minSpeedMultiplier, fullLoadSpeedPenalty },
+    carryLoad: {
+      minSpeedMultiplier,
+      fullLoadSpeedPenalty,
+      fullLoadStaminaDrainBonus,
+    },
+    conditioning: {
+      defaultLevelId: defaultLevelIdRaw as ConditioningLevelId,
+      levels,
+    },
+    bodyWeight: {
+      defaultLevelId: defaultBodyWeightIdRaw as BodyWeightLevelId,
+      levels: bodyWeightLevels,
+    },
   };
 }
 

@@ -126,12 +126,17 @@ test('loads and validates all JSON content files from data/', async () => {
   // Movement and terrain speed catalogs
   assert.equal(registry.movement.scale.pixelsPerMeter, 40);
   assert.equal(registry.movement.stamina.max, 100);
-  assert.equal(registry.movement.modes.walk.speedKmh, 6.5);
+  assert.equal(registry.movement.modes.walk.speedKmh, 8.5);
   assert.equal(registry.movement.modes.walk.staminaCostPerSecond, 0);
-  assert.equal(registry.movement.modes.lightRun.speedKmh, 10);
-  assert.equal(registry.movement.modes.lightRun.staminaCostPerSecond, 1);
+  assert.equal(registry.movement.modes.lightRun.speedKmh, 14);
+  assert.equal(registry.movement.modes.lightRun.staminaCostPerSecond, 2.5);
   assert.equal(registry.movement.modes.intenseRun.speedKmh, 10);
   assert.equal(registry.movement.modes.intenseRun.enabled, false);
+  assert.equal(registry.movement.carryLoad.fullLoadStaminaDrainBonus, 0.5);
+  assert.equal(registry.movement.conditioning.defaultLevelId, 'normal');
+  assert.equal(registry.movement.conditioning.levels.length, 5);
+  assert.equal(registry.movement.bodyWeight.defaultLevelId, 'eutrophic');
+  assert.equal(registry.movement.bodyWeight.levels.length, 5);
   assert.equal(registry.terrainSpeed.base, 1);
   assert.equal(registry.terrainSpeed.moss, 0.95);
   assert.equal(registry.terrainSpeed.soil, 0.9);

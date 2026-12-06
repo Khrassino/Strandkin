@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ContentRegistry, TreeSeasonId, getLocalizedText } from '../game/dataValidator';
 import {
   DEFAULT_DEBUG_LAYER_VISIBILITY,
@@ -6,8 +7,21 @@ import {
   WorldStateUpdatedEvent,
   WorldStatsUpdatedEvent,
 } from '../game/events';
+import {
+  kmhToPixelsPerSecond,
+  resolveBodyWeightLevelDef,
+  resolveCarryLoadSpeedMultiplier,
+  resolveCarryLoadStaminaDrainMultiplier,
+  resolveConditioningLevelDef,
+  resolveEffectiveStaminaDrainPerSecond,
+  resolveEffectiveStaminaRegenPerSecond,
+  resolveModeEffectiveBaseSpeedKmh,
+  resolveStaminaDrainMultiplier,
+} from '../game/movement';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
+
+type DebugPanelTabId = 'physique' | 'world' | 'metrics';
 
 interface WorldHudProps {
   texts: LocaleTexts;
@@ -70,6 +84,60 @@ export function WorldHud({
     (isRunning ||
       worldPosition.exhausted ||
       worldPosition.stamina < maxStamina - 0.01);
+  const exhaustedThresholdPercent = Math.max(
+    0,
+    Math.min(100, (registry.movement.stamina.exhaustedUntil / Math.max(1, maxStamina)) * 100)
+  );
+  const [activeDebugTab, setActiveDebugTab] =
+    useState<DebugPanelTabId>('physique');
+
+  const activeConditioning = resolveConditioningLevelDef(
+    worldPosition.conditioningLevel,
+    registry.movement
+  );
+  const activeBodyWeight = resolveBodyWeightLevelDef(
+    worldPosition.bodyWeightLevel,
+    registry.movement
+  );
+  const carryDrainMultiplier = resolveCarryLoadStaminaDrainMultiplier(
+    worldPosition.carryLoadRatio,
+    registry.movement
+  );
+  const carrySpeedMultiplier = resolveCarryLoadSpeedMultiplier(
+    worldPosition.carryLoadRatio,
+    registry.movement
+  );
+  const effectiveRunBaseKmh = resolveModeEffectiveBaseSpeedKmh(
+    'lightRun',
+    registry.movement,
+    worldPosition.conditioningLevel,
+    worldPosition.bodyWeightLevel
+  );
+  const effectiveRunLoadedKmh = effectiveRunBaseKmh * carrySpeedMultiplier;
+  const effectiveRunLoadedPx = kmhToPixelsPerSecond(
+    effectiveRunLoadedKmh,
+    registry.movement.scale.pixelsPerMeter
+  );
+  const effectiveRunDrainPerSecond = resolveEffectiveStaminaDrainPerSecond({
+    mode: 'lightRun',
+    conditioningLevel: worldPosition.conditioningLevel,
+    bodyWeightLevel: worldPosition.bodyWeightLevel,
+    carryLoadRatio: worldPosition.carryLoadRatio,
+    drainMultiplier: resolveStaminaDrainMultiplier(runSave.character.flags),
+    catalog: registry.movement,
+  });
+  const effectiveIdleRegenPerSecond = resolveEffectiveStaminaRegenPerSecond({
+    moving: false,
+    conditioningLevel: worldPosition.conditioningLevel,
+    bodyWeightLevel: worldPosition.bodyWeightLevel,
+    catalog: registry.movement,
+  });
+  const effectiveWalkRegenPerSecond = resolveEffectiveStaminaRegenPerSecond({
+    moving: true,
+    conditioningLevel: worldPosition.conditioningLevel,
+    bodyWeightLevel: worldPosition.bodyWeightLevel,
+    catalog: registry.movement,
+  });
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-5">
@@ -201,23 +269,63 @@ export function WorldHud({
         </div>
       )}
 
-      {/* Subtle stamina bar: only appears while running, exhausted or below max. */}
+      {/* Minimalist stamina indicator: icon + segmented threshold bar without visible text */}
       {showStaminaBar && (
         <div
           data-testid="hud-stamina"
-          className="pointer-events-none fixed bottom-6 left-1/2 z-20 w-[220px] -translate-x-1/2"
+          data-exhausted={worldPosition.exhausted ? 'true' : 'false'}
+          role="progressbar"
+          aria-label={worldPosition.exhausted ? t.exhaustedLabel : t.staminaLabel}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(maxStamina)}
+          aria-valuenow={Math.round(worldPosition.stamina)}
+          className="pointer-events-none fixed bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 border border-white/14 bg-[#090A0C]/88 px-2.5 py-1.5"
         >
-          <div className="flex items-center justify-between text-[9px] uppercase tracking-[0.18em] text-[#8E9196]">
-            <span>
-              {worldPosition.exhausted ? t.exhaustedLabel : t.staminaLabel}
-            </span>
-            <span className="font-mono-tabular">
-              {Math.round(worldPosition.stamina)}/{Math.round(maxStamina)}
-            </span>
-          </div>
-          <div className="mt-1 h-[3px] w-full bg-white/10">
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 transition-colors duration-150 ${
+              worldPosition.exhausted
+                ? 'text-[#C85A46]'
+                : isRunning
+                  ? 'text-[#D6B36A]'
+                  : 'text-[#8FB88A]'
+            }`}
+          >
+            {worldPosition.exhausted ? (
+              <>
+                <path
+                  d="M13.5 3L6 13.5H11.5L10.5 21L18 10.5H12.5L13.5 3Z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M4.5 19.5L19.5 4.5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+              </>
+            ) : (
+              <path
+                d="M13.5 3L6 13.5H11.5L10.5 21L18 10.5H12.5L13.5 3Z"
+                fill="currentColor"
+                stroke="#090A0C"
+                strokeWidth="0.9"
+                strokeLinejoin="round"
+              />
+            )}
+          </svg>
+
+          <div className="relative h-[5px] w-[168px] overflow-hidden bg-white/10">
             <div
-              className={`h-full transition-[width] duration-150 ${
+              className="absolute inset-y-0 left-0 bg-white/25 transition-[width] duration-500"
+              style={{ width: `${staminaRatio * 100}%` }}
+            />
+            <div
+              className={`relative h-full transition-[width] duration-150 ${
                 worldPosition.exhausted
                   ? 'bg-[#C85A46]'
                   : isRunning
@@ -226,15 +334,22 @@ export function WorldHud({
               }`}
               style={{ width: `${staminaRatio * 100}%` }}
             />
+            {exhaustedThresholdPercent > 0 && exhaustedThresholdPercent < 100 && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 w-px bg-white/45"
+                style={{ left: `${exhaustedThresholdPercent}%` }}
+              />
+            )}
           </div>
         </div>
       )}
 
-      {/* F3 Debug Panel */}
+      {/* F3 Debug Panel (Tabbed) */}
       {debugVisible && worldStats && !paused && (
         <div
           data-testid="hud-perf"
-          className="pointer-events-auto fixed bottom-4 right-4 z-20 w-[270px] border border-white/12 bg-[#090A0C]/92 px-3 py-2 font-mono-tabular text-[10px] leading-relaxed text-[#8E9196]"
+          className="pointer-events-auto fixed bottom-4 right-4 z-20 w-[320px] border border-white/12 bg-[#090A0C]/92 px-3 py-2 font-mono-tabular text-[10px] leading-relaxed text-[#8E9196]"
         >
           <div className="flex items-center justify-between gap-3">
             <span className="uppercase tracking-[0.18em] text-[#B6B2A8]">
@@ -252,162 +367,339 @@ export function WorldHud({
               {worldStats.fps.toFixed(1)} fps · {worldStats.frameMs.toFixed(1)} ms
             </span>
           </div>
-          <div>
-            tiles {worldStats.chunksLoaded}/{worldStats.totalChunks} · draw{' '}
-            {worldStats.drawCalls} · obj {worldStats.visibleObjects}
-          </div>
-          <div>
-            árv {worldStats.visibleTrees} · arb {worldStats.visibleBushes} · props{' '}
-            {worldStats.visibleProps}
-          </div>
-          <div>
-            sprites {worldStats.treeSprites + worldStats.propSprites} · bakes{' '}
-            {worldStats.bakeQueue} · {worldStats.lastBakeMs}ms
-          </div>
-          <div className="text-[#6F7378]">
-            {worldStats.season} · gen {worldStats.generatedChunks}
-          </div>
 
-          <div className="mt-2 border-t border-white/10 pt-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase tracking-[0.12em]">
-                {t.movementLabel}
-              </span>
-              <span data-testid="hud-movement-mode" className="text-[#D6D2C9]">
-                {t.movementModes[activeMovementMode]}
-                {worldPosition.exhausted ? ` · ${t.exhaustedLabel}` : ''}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 text-[#6F7378]">
-              <span>{t.staminaLabel}</span>
-              <span data-testid="hud-stamina-value" className="font-mono-tabular">
-                {worldPosition.stamina.toFixed(1)} / {maxStamina}
-              </span>
-            </div>
-            <div className="mt-1 flex items-center justify-between gap-2">
-              <span className="uppercase tracking-[0.12em]">
-                {t.carryLoadLabel}
-              </span>
-              <span className="text-[#D6D2C9]">
-                {Math.round(worldPosition.carryLoadRatio * 100)}%
-              </span>
-            </div>
-            <input
-              data-testid="hud-carry-load-slider"
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={worldPosition.carryLoadRatio}
-              onChange={(event) =>
-                bus.emit('world:carryLoadChangeRequested', {
-                  ratio: Number(event.target.value),
-                })
-              }
-              className="mt-1 w-full accent-[#C8BFA8]"
-            />
-          </div>
-
-          <div className="mt-2 border-t border-white/10 pt-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase tracking-[0.12em]">
-                {t.densityLabel ?? 'densidade'}
-              </span>
-              <span className="text-[#D6D2C9]">
-                {worldStats.densityMultiplier.toFixed(1)}×
-              </span>
-            </div>
-            <input
-              data-testid="hud-density-slider"
-              type="range"
-              min={registry.terrainDensity.multiplier.min}
-              max={registry.terrainDensity.multiplier.max}
-              step={registry.terrainDensity.multiplier.step}
-              value={worldStats.densityMultiplier}
-              onChange={(event) =>
-                bus.emit('world:densityChangeRequested', {
-                  multiplier: Number(event.target.value),
-                })
-              }
-              className="mt-1 w-full accent-[#8FB88A]"
-            />
-          </div>
-
-          <button
-            type="button"
-            data-testid="hud-path-map-toggle"
-            aria-pressed={worldStats.pathMapVisible}
-            onClick={() =>
-              bus.emit('world:pathMapToggleRequested', {
-                visible: !worldStats.pathMapVisible,
-              })
-            }
-            className={`mt-2 w-full border px-2 py-1 text-[10px] uppercase tracking-[0.12em] transition-colors duration-150 cursor-pointer ${
-              worldStats.pathMapVisible
-                ? 'border-white/40 bg-white/[0.12] text-[#F1EDE4]'
-                : 'border-white/14 bg-transparent text-[#9A9E9F] hover:border-white/28'
-            }`}
+          <div
+            role="tablist"
+            aria-label="F3 Debug"
+            className="mt-2 grid grid-cols-3 gap-1 border-b border-white/10 pb-2"
           >
-            {t.pathMapLabel ?? 'mapa de caminhos'}
-            {worldStats.pathMapVisible
-              ? ` · ${worldStats.reachablePercent.toFixed(1)}%`
-              : ''}
-          </button>
-
-          <div className="mt-2 border-t border-white/10 pt-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase tracking-[0.12em]">
-                {t.layers.label}
-              </span>
-              {Object.values(worldStats.debugVisibility).some((v) => !v) && (
+            {(
+              [
+                ['physique', t.debugTabs.physique],
+                ['world', t.debugTabs.world],
+                ['metrics', t.debugTabs.metrics],
+              ] as const
+            ).map(([tabId, label]) => {
+              const selected = activeDebugTab === tabId;
+              return (
                 <button
+                  key={tabId}
                   type="button"
-                  data-testid="hud-layer-all"
-                  onClick={() =>
-                    bus.emit('world:debugVisibilityChangeRequested', {
-                      visibility: { ...DEFAULT_DEBUG_LAYER_VISIBILITY },
+                  role="tab"
+                  aria-selected={selected}
+                  data-testid={`hud-debug-tab-${tabId}`}
+                  onClick={() => setActiveDebugTab(tabId)}
+                  className={`border py-1 text-center text-[10px] uppercase tracking-[0.12em] cursor-pointer whitespace-nowrap ${
+                    selected
+                      ? 'border-white/45 bg-white/[0.14] text-[#F1EDE4]'
+                      : 'border-white/12 bg-transparent text-[#8E9196] hover:border-white/28 hover:text-[#D6D2C9]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeDebugTab === 'physique' && (
+            <div role="tabpanel" data-testid="hud-debug-panel-physique" className="mt-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="uppercase tracking-[0.12em]">
+                  {t.movementLabel}
+                </span>
+                <span data-testid="hud-movement-mode" className="text-[#D6D2C9]">
+                  {t.movementModes[activeMovementMode]}
+                  {worldPosition.exhausted ? ` · ${t.exhaustedLabel}` : ''}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[#6F7378]">
+                <span>{t.staminaLabel}</span>
+                <span data-testid="hud-stamina-value" className="font-mono-tabular">
+                  {worldPosition.stamina.toFixed(1)} / {maxStamina}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[#6F7378]">
+                <span>{t.runSpeedLabel}</span>
+                <span
+                  data-testid="hud-run-speed"
+                  className="font-mono-tabular text-[#D6D2C9]"
+                >
+                  {effectiveRunLoadedKmh.toFixed(1)} km/h · {effectiveRunLoadedPx.toFixed(1)} px/s
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[#6F7378]">
+                <span>{t.staminaDrainLabel}</span>
+                <span
+                  data-testid="hud-stamina-drain-rate"
+                  className="font-mono-tabular text-[#D6D2C9]"
+                >
+                  {effectiveRunDrainPerSecond.toFixed(2)}/s
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[#6F7378]">
+                <span>{t.staminaRegenLabel}</span>
+                <span
+                  data-testid="hud-stamina-regen-rate"
+                  className="font-mono-tabular text-[#8FB88A]"
+                >
+                  +{effectiveIdleRegenPerSecond.toFixed(2)} / +{effectiveWalkRegenPerSecond.toFixed(2)}/s
+                </span>
+              </div>
+
+              <div className="mt-2 border-t border-white/10 pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="uppercase tracking-[0.12em]">
+                    {t.carryLoadLabel}
+                  </span>
+                  <span className="text-[#D6D2C9]">
+                    {Math.round(worldPosition.carryLoadRatio * 100)}% · {carryDrainMultiplier.toFixed(2)}×
+                  </span>
+                </div>
+                <input
+                  data-testid="hud-carry-load-slider"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={worldPosition.carryLoadRatio}
+                  onChange={(event) =>
+                    bus.emit('world:carryLoadChangeRequested', {
+                      ratio: Number(event.target.value),
                     })
                   }
-                  className="text-[9px] uppercase tracking-[0.12em] text-[#C8BFA8] hover:text-[#F1EDE4] cursor-pointer"
-                >
-                  {t.layers.showAll}
-                </button>
-              )}
-            </div>
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {(
-                [
-                  ['trees', t.layers.trees],
-                  ['bushes', t.layers.bushes],
-                  ['rocks', t.layers.rocks],
-                  ['grass', t.layers.grass],
-                  ['logs', t.layers.logs],
-                ] as ReadonlyArray<readonly [keyof DebugLayerVisibility, string]>
-              ).map(([layerKey, label]) => {
-                const active = worldStats.debugVisibility[layerKey];
-                return (
-                  <button
-                    key={layerKey}
-                    type="button"
-                    data-testid={`hud-layer-${layerKey}`}
-                    aria-pressed={active}
-                    onClick={() =>
-                      bus.emit('world:debugVisibilityChangeRequested', {
-                        visibility: { [layerKey]: !active },
-                      })
-                    }
-                    className={`border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] transition-colors duration-150 cursor-pointer ${
-                      active
-                        ? 'border-white/35 bg-white/[0.1] text-[#E6E2D8]'
-                        : 'border-white/10 bg-transparent text-[#5F646A] line-through hover:border-white/22 hover:text-[#9A9E9F]'
-                    }`}
+                  className="mt-1 w-full accent-[#C8BFA8]"
+                />
+              </div>
+
+              <div className="mt-2 border-t border-white/10 pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="uppercase tracking-[0.12em]">
+                    {t.conditioningLabel}
+                  </span>
+                  <span
+                    data-testid="hud-conditioning-active"
+                    className="text-[#D6D2C9] whitespace-nowrap"
                   >
-                    {label}
-                  </button>
-                );
-              })}
+                    {t.conditioningLevelPrefix} {activeConditioning.level} ·{' '}
+                    {getLocalizedText(activeConditioning.label, locale)} (
+                    {activeConditioning.runSpeedMultiplier.toFixed(1)}×)
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label={t.conditioningLabel}
+                  className="mt-1 grid grid-cols-5 gap-1"
+                >
+                  {registry.movement.conditioning.levels.map((lvl) => {
+                    const selected = lvl.id === activeConditioning.id;
+                    const lvlName = getLocalizedText(lvl.label, locale);
+                    return (
+                      <button
+                        key={lvl.id}
+                        type="button"
+                        data-testid={`hud-conditioning-${lvl.id}`}
+                        aria-pressed={selected}
+                        title={`${t.conditioningLevelPrefix} ${lvl.level} · ${lvlName} (${lvl.staminaCostPerSecond.toFixed(1)}/s · ${lvl.runSpeedMultiplier.toFixed(1)}× · recup ${lvl.staminaRegenMultiplier.toFixed(1)}×)`}
+                        onClick={() =>
+                          bus.emit('world:conditioningChangeRequested', {
+                            level: lvl.id,
+                          })
+                        }
+                        className={`border py-0.5 text-center text-[10px] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                          selected
+                            ? 'border-white/45 bg-white/[0.14] text-[#F1EDE4]'
+                            : 'border-white/12 bg-transparent text-[#8E9196] hover:border-white/28 hover:text-[#D6D2C9]'
+                        }`}
+                      >
+                        {lvl.level}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-2 border-t border-white/10 pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="uppercase tracking-[0.12em]">
+                    {t.bodyWeightLabel}
+                  </span>
+                  <span
+                    data-testid="hud-weight-active"
+                    className="text-[#D6D2C9] whitespace-nowrap"
+                  >
+                    {t.conditioningLevelPrefix} {activeBodyWeight.level} ·{' '}
+                    {getLocalizedText(activeBodyWeight.label, locale)}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label={t.bodyWeightLabel}
+                  className="mt-1 grid grid-cols-5 gap-1"
+                >
+                  {registry.movement.bodyWeight.levels.map((lvl) => {
+                    const selected = lvl.id === activeBodyWeight.id;
+                    const lvlName = getLocalizedText(lvl.label, locale);
+                    return (
+                      <button
+                        key={lvl.id}
+                        type="button"
+                        data-testid={`hud-weight-${lvl.id}`}
+                        aria-pressed={selected}
+                        title={`${t.conditioningLevelPrefix} ${lvl.level} · ${lvlName} (${lvl.runBaseSpeedKmh.toFixed(1)} km/h · ${lvl.staminaDrainMultiplier.toFixed(1)}× · recup ${lvl.staminaRegenMultiplier.toFixed(1)}×)`}
+                        onClick={() =>
+                          bus.emit('world:bodyWeightChangeRequested', {
+                            level: lvl.id,
+                          })
+                        }
+                        className={`border py-0.5 text-center text-[10px] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                          selected
+                            ? 'border-white/45 bg-white/[0.14] text-[#F1EDE4]'
+                            : 'border-white/12 bg-transparent text-[#8E9196] hover:border-white/28 hover:text-[#D6D2C9]'
+                        }`}
+                      >
+                        {lvl.level}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-2 text-[#6F7378]">
+                  <span>{t.weightBaseSpeedLabel}</span>
+                  <span
+                    data-testid="hud-weight-stats"
+                    className="font-mono-tabular text-[#D6D2C9]"
+                  >
+                    {activeBodyWeight.runBaseSpeedKmh.toFixed(1)} km/h ·{' '}
+                    {activeBodyWeight.staminaDrainMultiplier.toFixed(2)}×
+                  </span>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
+
+          {activeDebugTab === 'world' && (
+            <div role="tabpanel" data-testid="hud-debug-panel-world" className="mt-2">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="uppercase tracking-[0.12em]">
+                    {t.densityLabel ?? 'densidade'}
+                  </span>
+                  <span className="text-[#D6D2C9]">
+                    {worldStats.densityMultiplier.toFixed(1)}×
+                  </span>
+                </div>
+                <input
+                  data-testid="hud-density-slider"
+                  type="range"
+                  min={registry.terrainDensity.multiplier.min}
+                  max={registry.terrainDensity.multiplier.max}
+                  step={registry.terrainDensity.multiplier.step}
+                  value={worldStats.densityMultiplier}
+                  onChange={(event) =>
+                    bus.emit('world:densityChangeRequested', {
+                      multiplier: Number(event.target.value),
+                    })
+                  }
+                  className="mt-1 w-full accent-[#8FB88A]"
+                />
+              </div>
+
+              <button
+                type="button"
+                data-testid="hud-path-map-toggle"
+                aria-pressed={worldStats.pathMapVisible}
+                onClick={() =>
+                  bus.emit('world:pathMapToggleRequested', {
+                    visible: !worldStats.pathMapVisible,
+                  })
+                }
+                className={`mt-2 w-full border px-2 py-1 text-[10px] uppercase tracking-[0.12em] transition-colors duration-150 cursor-pointer ${
+                  worldStats.pathMapVisible
+                    ? 'border-white/40 bg-white/[0.12] text-[#F1EDE4]'
+                    : 'border-white/14 bg-transparent text-[#9A9E9F] hover:border-white/28'
+                }`}
+              >
+                {t.pathMapLabel ?? 'mapa de caminhos'}
+                {worldStats.pathMapVisible
+                  ? ` · ${worldStats.reachablePercent.toFixed(1)}%`
+                  : ''}
+              </button>
+
+              <div className="mt-2 border-t border-white/10 pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="uppercase tracking-[0.12em]">
+                    {t.layers.label}
+                  </span>
+                  {Object.values(worldStats.debugVisibility).some((v) => !v) && (
+                    <button
+                      type="button"
+                      data-testid="hud-layer-all"
+                      onClick={() =>
+                        bus.emit('world:debugVisibilityChangeRequested', {
+                          visibility: { ...DEFAULT_DEBUG_LAYER_VISIBILITY },
+                        })
+                      }
+                      className="text-[9px] uppercase tracking-[0.12em] text-[#C8BFA8] hover:text-[#F1EDE4] cursor-pointer"
+                    >
+                      {t.layers.showAll}
+                    </button>
+                  )}
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {(
+                    [
+                      ['trees', t.layers.trees],
+                      ['bushes', t.layers.bushes],
+                      ['rocks', t.layers.rocks],
+                      ['grass', t.layers.grass],
+                      ['logs', t.layers.logs],
+                    ] as ReadonlyArray<readonly [keyof DebugLayerVisibility, string]>
+                  ).map(([layerKey, label]) => {
+                    const active = worldStats.debugVisibility[layerKey];
+                    return (
+                      <button
+                        key={layerKey}
+                        type="button"
+                        data-testid={`hud-layer-${layerKey}`}
+                        aria-pressed={active}
+                        onClick={() =>
+                          bus.emit('world:debugVisibilityChangeRequested', {
+                            visibility: { [layerKey]: !active },
+                          })
+                        }
+                        className={`border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] transition-colors duration-150 cursor-pointer ${
+                          active
+                            ? 'border-white/35 bg-white/[0.1] text-[#E6E2D8]'
+                            : 'border-white/10 bg-transparent text-[#5F646A] line-through hover:border-white/22 hover:text-[#9A9E9F]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeDebugTab === 'metrics' && (
+            <div role="tabpanel" data-testid="hud-debug-panel-metrics" className="mt-2 space-y-0.5">
+              <div>
+                tiles {worldStats.chunksLoaded}/{worldStats.totalChunks} · draw{' '}
+                {worldStats.drawCalls} · obj {worldStats.visibleObjects}
+              </div>
+              <div>
+                árv {worldStats.visibleTrees} · arb {worldStats.visibleBushes} · props{' '}
+                {worldStats.visibleProps}
+              </div>
+              <div>
+                sprites {worldStats.treeSprites + worldStats.propSprites} · lod{' '}
+                {worldStats.lodTrees} · bakes {worldStats.bakeQueue} ({worldStats.lastBakeMs}ms)
+              </div>
+              <div className="text-[#6F7378]">
+                {worldStats.season} · gen {worldStats.generatedChunks}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
