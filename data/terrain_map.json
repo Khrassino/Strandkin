@@ -7,8 +7,8 @@
     "bridgeFirstOffsetM": 30,
     "spawnDistanceM": 5,
     "wallDensityThreshold": 200,
-    "wallSpacingM": 0.8,
-    "wallJitterM": 0.05
+    "wallSpacingM": 2.8,
+    "wallJitterM": 0.35
   },
   "entries": [
     {
