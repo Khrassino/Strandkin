@@ -626,7 +626,7 @@ export class TerrainChunkRenderer {
         .setPosition(def.x, def.y)
         .setScale(scale)
         .setRotation(def.rotation)
-        .setDepth(DEPTH_CANOPY_NEAR)
+        .setDepth(DEPTH_CANOPY_NEAR + def.canopyRadius / 10000)
         .setAlpha(1)
         .setActive(true)
         .setVisible(this.debugVisibility.trees);
@@ -636,7 +636,7 @@ export class TerrainChunkRenderer {
       .image(def.x, def.y, texKey)
       .setScale(scale)
       .setRotation(def.rotation)
-      .setDepth(DEPTH_CANOPY_NEAR)
+      .setDepth(DEPTH_CANOPY_NEAR + def.canopyRadius / 10000)
       .setVisible(this.debugVisibility.trees);
   }
 
@@ -845,7 +845,7 @@ export class TerrainChunkRenderer {
 
     // Deterministic world-space painter's order ensures adjacent sub-tiles/chunks
     // never reverse overlap order along chunk boundaries.
-    treesToDraw.sort((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    treesToDraw.sort((a, b) => (a.canopyDiameter ?? a.canopyRadius * 2) - (b.canopyDiameter ?? b.canopyRadius * 2) || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
     for (const def of treesToDraw) {
       const texKey = sub.lod
