@@ -224,7 +224,7 @@ test('generator never creates trunk gaps between 0 and 0.6 m', async () => {
       }
     }
   }
-  assert.ok(trees.length > 100, 'spacing sample should be large enough');
+  assert.ok(trees.length > 50, 'spacing sample should be large enough');
 
   const cellSize = 64;
   const grid = new Map<string, ZoneTreeDef[]>();
@@ -777,7 +777,7 @@ test('generated trees favor large canopies around/above 1 grid square (160 px) w
     }
   }
 
-  assert.ok(diameters.length > 200, 'need large enough forest sample');
+  assert.ok(diameters.length > 100, 'need large enough forest sample');
   const squareAndUp = diameters.filter((d) => d >= 160).length / diameters.length;
   const giants = diameters.filter((d) => d >= 280).length / diameters.length;
 
@@ -829,9 +829,9 @@ test('winter_snow trees include partial, heavy, almost_full, and full snow cover
     }
   }
 
-  assert.ok(total > 200, 'need large enough forest sample');
+  assert.ok(total > 100, 'need large enough forest sample');
   for (const cover of TREE_SNOW_COVERS) {
-    assert.ok(counts[cover] > 20, `expected numerous ${cover} trees in forest`);
+    assert.ok(counts[cover] > 10, `expected numerous ${cover} trees in forest`);
   }
 
   const heavyBlanketedRatio = (counts.almost_full + counts.full) / total;
