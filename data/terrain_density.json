@@ -9,12 +9,12 @@
   "forest": {
     "min": 300,
     "max": 1500,
-    "base": 600
+    "base": 300
   },
   "field": {
     "min": 50,
     "max": 200,
-    "base": 100
+    "base": 60
   },
   "bushRatio": 0.35,
   "worldTileSizeM": 32,
