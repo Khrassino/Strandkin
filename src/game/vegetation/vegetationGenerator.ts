@@ -235,6 +235,13 @@ export function generateVegetationForChunk(
     if (bucket) bucket.push(candidate);
     else canopyBuckets.set(key, [candidate]);
   }
+  const authoredCanopyBuckets = new Map<string, ZoneTreeDef[]>();
+  for (const authored of nearbyAuthoredTrees) {
+    const key = `${Math.floor(authored.x / canopyBucketSize)}:${Math.floor(authored.y / canopyBucketSize)}`;
+    const bucket = authoredCanopyBuckets.get(key);
+    if (bucket) bucket.push(authored);
+    else authoredCanopyBuckets.set(key, [authored]);
+  }
   const acceptedTrees = allTreeCandidates.filter((candidate) => {
     const candidateSize = candidate.canopyDiameter ?? candidate.canopyRadius * 2;
     const candidatePriority = hash32(seed, Math.round(candidate.x), Math.round(candidate.y), 7793);
@@ -288,13 +295,26 @@ export function generateVegetationForChunk(
     }
     if (spawnDistance(zone, cell.x, cell.y) < clearingRadius) return;
     if (isInsideWater(collision, cell.x, cell.y, bushRadius + 4)) return;
-    for (const tree of acceptedTrees) {
-      if (Math.abs(tree.x - cell.x) > tree.canopyRadius + bushRadius || Math.abs(tree.y - cell.y) > tree.canopyRadius + bushRadius) continue;
-      if (Math.hypot(cell.x - tree.x, cell.y - tree.y) < tree.canopyRadius + bushRadius - canopyOverlapTolerancePx) return;
-    }
-    for (const tree of nearbyAuthoredTrees) {
-      if (Math.abs(tree.x - cell.x) > tree.canopyRadius + bushRadius || Math.abs(tree.y - cell.y) > tree.canopyRadius + bushRadius) continue;
-      if (Math.hypot(cell.x - tree.x, cell.y - tree.y) < tree.canopyRadius + bushRadius - canopyOverlapTolerancePx) return;
+    const bushBucketX = Math.floor(cell.x / canopyBucketSize);
+    const bushBucketY = Math.floor(cell.y / canopyBucketSize);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const generatedBucket = canopyBuckets.get(`${bushBucketX + dx}:${bushBucketY + dy}`);
+        if (generatedBucket) {
+          for (const tree of generatedBucket) {
+            if (!acceptedTrees.includes(tree)) continue;
+            if (Math.hypot(cell.x - tree.x, cell.y - tree.y) <
+              tree.canopyRadius + bushRadius - canopyOverlapTolerancePx) return;
+          }
+        }
+        const authoredBucket = authoredCanopyBuckets.get(`${bushBucketX + dx}:${bushBucketY + dy}`);
+        if (authoredBucket) {
+          for (const tree of authoredBucket) {
+            if (Math.hypot(cell.x - tree.x, cell.y - tree.y) <
+              tree.canopyRadius + bushRadius - canopyOverlapTolerancePx) return;
+          }
+        }
+      }
     }
 
     const localScaleAt = densityMultiplierAt
