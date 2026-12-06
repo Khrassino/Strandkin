@@ -214,21 +214,39 @@ export function generateVegetationForChunk(
     });
   });
 
-  // Resolve crown conflicts over the halo before retaining this chunk's trees.
-  // Larger crowns win; equal-sized crowns use a stable coordinate hash.
+  // Resolve only near-equal crown conflicts. Different-sized trees may
+  // overlap naturally; their visual hierarchy is handled by canopy rendering.
+  // A spatial hash keeps this deterministic check local instead of O(n²).
   const allTreeCandidates = trees.slice();
+  const canopyBucketSize = canopyMaxPx;
+  const canopyBuckets = new Map<string, ZoneTreeDef[]>();
+  for (const candidate of allTreeCandidates) {
+    const key = `${Math.floor(candidate.x / canopyBucketSize)}:${Math.floor(candidate.y / canopyBucketSize)}`;
+    const bucket = canopyBuckets.get(key);
+    if (bucket) bucket.push(candidate);
+    else canopyBuckets.set(key, [candidate]);
+  }
   const acceptedTrees = allTreeCandidates.filter((candidate) => {
+    const candidateSize = candidate.canopyDiameter ?? candidate.canopyRadius * 2;
     const candidatePriority = hash32(seed, Math.round(candidate.x), Math.round(candidate.y), 7793);
-    return !allTreeCandidates.some((other) => {
-      if (other === candidate) return false;
-      const otherSize = other.canopyDiameter ?? other.canopyRadius * 2;
-      const candidateSize = candidate.canopyDiameter ?? candidate.canopyRadius * 2;
-      const otherPriority = hash32(seed, Math.round(other.x), Math.round(other.y), 7793);
-      const outranks = otherSize > candidateSize || (otherSize === candidateSize && otherPriority > candidatePriority);
-      if (!outranks) return false;
-      const minDistance = candidate.canopyRadius + other.canopyRadius - canopyOverlapTolerancePx;
-      return Math.hypot(candidate.x - other.x, candidate.y - other.y) < minDistance;
-    });
+    const bx = Math.floor(candidate.x / canopyBucketSize);
+    const by = Math.floor(candidate.y / canopyBucketSize);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const bucket = canopyBuckets.get(`${bx + dx}:${by + dy}`);
+        if (!bucket) continue;
+        for (const other of bucket) {
+          if (other === candidate) continue;
+          const otherSize = other.canopyDiameter ?? other.canopyRadius * 2;
+          if (Math.abs(otherSize - candidateSize) > metersToPixels(0.25, ppm)) continue;
+          const otherPriority = hash32(seed, Math.round(other.x), Math.round(other.y), 7793);
+          if (otherPriority <= candidatePriority) continue;
+          const minDistance = candidate.canopyRadius + other.canopyRadius - canopyOverlapTolerancePx;
+          if (Math.hypot(candidate.x - other.x, candidate.y - other.y) < minDistance) return false;
+        }
+      }
+    }
+    return true;
   });
   trees.length = 0;
   for (const tree of acceptedTrees) {
