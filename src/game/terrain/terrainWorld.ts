@@ -348,7 +348,11 @@ export class TerrainWorld {
       [-r * 0.7071, -r * 0.7071],
     ];
     for (const [dx, dy] of offsets) {
-      if (!isFixedMapWalkable(map, x + dx, y + dy)) return false;
+      const sampleX = x + dx;
+      const sampleY = y + dy;
+      if (!isFixedMapWalkable(map, sampleX, sampleY)) return false;
+      // The high-density frontier is now an invisible collision barrier.
+      if ((sampleDensity(map, sampleX, sampleY) ?? 0) >= map.rules.wallDensityThreshold) return false;
     }
     return true;
   }
