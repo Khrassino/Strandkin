@@ -79,6 +79,32 @@ function distanceToLogSurface(
   );
 }
 
+test('fixed-map high-density frontier blocks movement without a dense tree wall', async () => {
+  const map = await loadMap();
+  let wallPoint: [number, number] | null = null;
+  for (let i = 0; i < map.densidade.length; i++) {
+    if (map.densidade[i] >= map.rules.wallDensityThreshold && map.zona[i] === 1) {
+      const bx = i % map.widthBlocks;
+      const by = Math.floor(i / map.widthBlocks);
+      wallPoint = [(bx + 0.5) * map.blockSizePx, (by + 0.5) * map.blockSizePx];
+      break;
+    }
+  }
+  assert.ok(wallPoint, 'authored map must contain a high-density boundary band');
+  const registry = await loadAndValidateContent(fsTextFetcher);
+  const zone = registry.zones.zones.find((entry) => entry.id === 'zona1') ?? registry.zones.zones[0];
+  const { TerrainWorld } = await import('./terrain/terrainWorld');
+  const terrain = new TerrainWorld(zone, {
+    vegetation: registry.vegetation,
+    collision: registry.collision,
+    density: registry.terrainDensity,
+    movement: registry.movement,
+    terrainSpeed: registry.terrainSpeed,
+    fixedMap: map,
+  });
+  assert.equal(terrain.isPositionWalkable(wallPoint[0], wallPoint[1], 0), false);
+});
+
 test('loads the zona1 fixed map with four valid uint8 grids and authored decor', async () => {
   const map = await loadMap();
 
