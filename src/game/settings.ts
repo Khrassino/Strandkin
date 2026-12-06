@@ -1,7 +1,11 @@
 import { LocaleId } from '../i18n/texts';
 
+export type SettingsMapId = 'zona1' | 'testes';
+
 export interface GameSettings {
   language: LocaleId;
+  /** Map used when starting a new run. Existing saves keep their own mapId. */
+  mapId: SettingsMapId;
   masterVolume: number;
   ambientVolume: number;
   sfxVolume: number;
@@ -16,6 +20,7 @@ export const SETTINGS_STORAGE_KEY = 'strandkin_settings_v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   language: 'pt-BR',
+  mapId: 'zona1',
   masterVolume: 75,
   ambientVolume: 65,
   sfxVolume: 80,
@@ -48,6 +53,10 @@ export function sanitizeSettings(raw: Partial<GameSettings> | null | undefined):
 
   return {
     language: isValidLocale(raw.language) ? raw.language : DEFAULT_SETTINGS.language,
+    mapId:
+      raw.mapId === 'zona1' || raw.mapId === 'testes'
+        ? raw.mapId
+        : DEFAULT_SETTINGS.mapId,
     masterVolume:
       typeof raw.masterVolume === 'number'
         ? clampVolume(raw.masterVolume)

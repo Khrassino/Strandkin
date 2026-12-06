@@ -344,13 +344,18 @@ export class WorldSimulation {
     );
     const snowCover =
       this.terrain?.getSnowCoverAt(this.state.x, this.state.y, this.season) ?? 0;
-    const terrainMultiplier = terrainMaterial
-      ? resolveTerrainSpeedMultiplier(
-          terrainMaterial,
-          snowCover,
-          this.terrainSpeed
-        )
-      : this.terrainSpeed.base;
+    const fixedTerrainMultiplier =
+      this.terrain?.getFixedSpeedMultiplierAt(this.state.x, this.state.y) ??
+      null;
+    const terrainMultiplier =
+      fixedTerrainMultiplier ??
+      (terrainMaterial
+        ? resolveTerrainSpeedMultiplier(
+            terrainMaterial,
+            snowCover,
+            this.terrainSpeed
+          )
+        : this.terrainSpeed.base);
 
     const speed = resolveMovementSpeedPxPerSecond({
       mode: movementMode,
@@ -489,6 +494,57 @@ export class WorldSimulation {
       }
     }
 
+    if (this.terrain?.hasFixedMap()) {
+      // Fallen logs are static capsules (radius 0.25 m, authored length/angle).
+      for (const log of this.terrain.queryLogsNear(
+        nextX,
+        nextY,
+        bodyRadius + 900
+      )) {
+        const halfX = Math.cos(log.angle) * (log.lengthPx / 2);
+        const halfY = Math.sin(log.angle) * (log.lengthPx / 2);
+        const resolved = resolveCircleVsSegment(
+          nextX,
+          nextY,
+          bodyRadius,
+          log.x - halfX,
+          log.y - halfY,
+          log.radiusPx,
+          log.x + halfX,
+          log.y + halfY,
+          log.radiusPx
+        );
+        nextX = resolved.x;
+        nextY = resolved.y;
+      }
+
+      // Authored grid safety net: outside the zone, sea/lake/bog and ravine
+      // bands all block. Try an axis slide first so walls feel solid rather
+      // than sticky.
+      if (!this.terrain.isPositionWalkable(nextX, nextY, bodyRadius)) {
+        const fromX = this.state.x;
+        const fromY = this.state.y;
+        const canSlideX = this.terrain.isPositionWalkable(
+          nextX,
+          fromY,
+          bodyRadius
+        );
+        const canSlideY = this.terrain.isPositionWalkable(
+          fromX,
+          nextY,
+          bodyRadius
+        );
+        if (canSlideX && !canSlideY) {
+          nextY = fromY;
+        } else if (canSlideY && !canSlideX) {
+          nextX = fromX;
+        } else {
+          nextX = fromX;
+          nextY = fromY;
+        }
+      }
+    }
+
     nextX = Math.max(bodyRadius, Math.min(this.zone.width - bodyRadius, nextX));
     nextY = Math.max(bodyRadius, Math.min(this.zone.height - bodyRadius, nextY));
 
@@ -559,11 +615,16 @@ export function createWorldSystemsBridge(
 
   const initialSeason: TreeSeasonId =
     initialRunSave.world.season ?? zone.defaultSeason;
+  const mapId =
+    initialRunSave.world.mapId ?? (zone.mapId === 'zona1' ? 'zona1' : 'testes');
+  const fixedMap =
+    mapId === 'testes' ? undefined : registry.maps?.[mapId];
 
   let currentRunSave: GameRunSave = {
     ...initialRunSave,
     world: {
       zoneId: zone.id,
+      mapId,
       x: initialRunSave.world.x,
       y: initialRunSave.world.y,
       facingAngle: initialRunSave.world.facingAngle,
@@ -577,6 +638,7 @@ export function createWorldSystemsBridge(
     density: registry.terrainDensity,
     movement: registry.movement,
     terrainSpeed: registry.terrainSpeed,
+    ...(fixedMap ? { fixedMap } : {}),
   });
   const createSimConfig = (flags: Record<string, unknown>) => ({
     collision: registry.collision,

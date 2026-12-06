@@ -368,6 +368,27 @@ export function WorldHud({
             </span>
           </div>
 
+          {worldStats.mapId && (
+            <div className="mt-1 border-t border-white/10 pt-1 text-[#9FB08E]">
+              <div>
+                mapa {worldStats.mapId} · zona{' '}
+                {worldStats.insideZone ? '1' : 'fora'}
+              </div>
+              <div>
+                bloco {worldStats.mapBlockX},{worldStats.mapBlockY} ·{' '}
+                {(worldStats.mapMetersX ?? 0).toFixed(1)} m,{' '}
+                {(worldStats.mapMetersY ?? 0).toFixed(1)} m
+              </div>
+              <div>
+                terreno {worldStats.terrainId}{' '}
+                {worldStats.terrainName
+                  ? getLocalizedText(worldStats.terrainName, locale)
+                  : ''}
+              </div>
+              <div>densidade {worldStats.densityRaw}</div>
+            </div>
+          )}
+
           <div
             role="tablist"
             aria-label="F3 Debug"

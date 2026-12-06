@@ -12,6 +12,8 @@ Documento de referência para escala, vocabulário, enquadramento, movimento e d
 | Tile de terreno | **16 px = 0,4 m** | `zones[].generator.tileSize` |
 | Chunk procedural | **512 px = 12,8 m** | `zones[].generator.chunkSize` |
 | Tile de mundo (referência) | **32 m = 1.280 px** | `data/terrain_density.json` / `worldTileSizeM` |
+| Zona 1 (mapa fixo) | **70.400 × 57.600 px = 1.760 × 1.440 m** | `data/zones.json` / `data/maps/zona1/` |
+| Bloco do mapa fixo | **4 m = 160 px** | grades `.raw` de 440 × 360 |
 | Zona de testes | **12.288 × 12.288 px = 307,2 × 307,2 m** | `data/zones.json` |
 | Raio do corpo | **0,55 m = 22 px** | `data/collision.json` |
 | Raio de passagem | **0,30 m = 12 px** | `data/collision.json` |
@@ -33,8 +35,11 @@ O preview de personagem no criador usa zoom de **0,8× / 1,0× / 1,2×** apenas 
 
 | Termo | Significado |
 | --- | --- |
-| **Chunk** | Bloco procedural de 512 px (12,8 m) gerado e memorizado sob demanda. |
+| **Chunk** | Bloco de terreno de 512 px (12,8 m) gerado e memorizado sob demanda. |
 | **Tile** | Célula de material do terreno, 16 px (0,4 m). |
+| **Bloco fixo** | Célula autoral de 4 m (160 px) do mapa da Zona 1, lida de `.raw`. |
+| **Ravina** | Faixa intransponível ao longo de uma linha; atravessada só por troncos-pontes. |
+| **Tronco-ponte** | Ponte determinística de 2 m de largura sobre uma ravina, a cada ~60 m. |
 | **Tronco** | Círculo de colisão da árvore; apenas ele bloqueia. |
 | **Copa** | Parte visual da árvore; nunca bloqueia. |
 | **Passagem** | Espaço livre entre dois troncos. |
@@ -88,7 +93,7 @@ v = v_modo × multiplicador_terreno × multiplicador_carga × multiplicador_pass
 | Folhiço | 0,90 |
 | Neve | 0,75 |
 
-A neve é aplicada quando a cobertura efetiva (máscara do tile × cobertura da estação) atinge `snowCoverThreshold` (0,5). Fora disso, vale o material do tile.
+A neve é aplicada quando a cobertura efetiva (máscara do tile × cobertura da estação) atinge `snowCoverThreshold` (0,5). Fora disso, vale o material do tile. No mapa fixo, o rio/riacho sobrescreve o material com **0,6×** via `terrain_map.json`; os demais terrenos reutilizam os quatro multiplicadores acima.
 
 ### 5.2 Carga (`data/movement.json`)
 
@@ -146,6 +151,9 @@ Sem a flag, o multiplicador é 1.
 8. **O vigor não é persistido.** Saves antigos continuam válidos e carregam com vigor cheio.
 9. **Nenhum número de balanceamento no código.** Alterar `movement.json` ou `terrain_speed.json` muda o comportamento sem recompilar lógica.
 10. **Conteúdo autoral e props de teste são preservados** ao editar JSON; novos arquivos seguem o padrão `file` + `field` nos erros de validação.
+11. **Novo jogo começa na Zona 1 — Floresta da Queda**, mapa fixo autoral; a Zona de testes continua selecionável em Configurações e saves antigos sem `mapId` carregam nela.
+12. **Fora de `zona.raw = 1` é intransponível.** Ravinas bloqueiam, exceto pelos troncos-pontes; mar, águas rasas e lago também bloqueiam.
+13. **Blocos de 4 m não podem aparecer como quadrados.** A amostragem usa ruído de baixa frequência (~1,2 m) e as bordas são suavizadas em ~2 m; `altura.raw` só sombreia.
 
 ## 7. Como alterar o balanceamento
 
@@ -158,9 +166,14 @@ Sem a flag, o multiplicador é 1.
 
 - `data/movement.json`
 - `data/terrain_speed.json`
+- `data/terrain_map.json`
+- `data/maps/zona1/`
 - `src/game/movement.ts`
+- `src/game/mapLoader.ts`
+- `src/game/mapValidator.ts`
 - `src/game/worldSim.ts`
 - `src/game/terrain/terrainWorld.ts`
 - `src/world/TestZoneScene.ts`
 - `src/components/WorldHud.tsx`
 - `src/game/movement.test.ts`
+- `src/game/fixedMap.test.ts`

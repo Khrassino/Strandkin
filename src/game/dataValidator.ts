@@ -5,6 +5,7 @@ import {
   PropSpriteId,
 } from './propSprites';
 import { LocaleId } from '../i18n/texts';
+import type { FixedMapData, TerrainMapCatalog } from './mapValidator';
 
 export interface LocalizedText {
   'pt-BR': string;
@@ -305,6 +306,8 @@ export interface ZoneDef {
   trees: ZoneTreeDef[];
   props: ZonePropDef[];
   generator?: ZoneGeneratorDef;
+  /** When present, terrain comes from `data/maps/<mapId>` instead of noise. */
+  mapId?: string;
 }
 
 export interface ZonesDataCatalog {
@@ -322,6 +325,9 @@ export interface ContentRegistry {
   terrainDensity: TerrainDensityCatalog;
   movement: MovementCatalog;
   terrainSpeed: TerrainSpeedCatalog;
+  terrainMap: TerrainMapCatalog;
+  /** Fixed maps keyed by `mapId`; empty when no binary fetcher was provided. */
+  maps: Record<string, FixedMapData>;
 }
 
 export interface ContentValidationErrorPayload {
@@ -1740,6 +1746,11 @@ export function validateZonesCatalog(
         ? undefined
         : parseZoneGenerator(file, `zones[${idx}].generator`, obj.generator);
 
+    const mapId =
+      obj.mapId === undefined
+        ? undefined
+        : assertNonEmptyString(file, `zones[${idx}].mapId`, obj.mapId);
+
     return {
       id,
       name: assertLocalizedText(file, `zones[${idx}].name`, obj.name),
@@ -1753,6 +1764,7 @@ export function validateZonesCatalog(
       trees,
       props,
       ...(generator ? { generator } : {}),
+      ...(mapId ? { mapId } : {}),
     };
   });
 

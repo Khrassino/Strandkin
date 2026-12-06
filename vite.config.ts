@@ -24,7 +24,9 @@ export default defineConfig(() => {
               .normalize(urlPath.replace(/\\/g, '/'))
               .replace(/^(\.\.(\/|\\|$))+/, '')
               .replace(/^\/+/, '');
-            if (!safeRelative || !safeRelative.endsWith('.json')) {
+            const isJson = safeRelative.endsWith('.json');
+            const isRaw = safeRelative.endsWith('.raw');
+            if (!safeRelative || (!isJson && !isRaw)) {
               next();
               return;
             }
@@ -36,7 +38,10 @@ export default defineConfig(() => {
               return;
             }
             res.statusCode = 200;
-            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader(
+              'Content-Type',
+              isRaw ? 'application/octet-stream' : 'application/json; charset=utf-8'
+            );
             res.setHeader('Cache-Control', 'no-store');
             fs.createReadStream(filePath).pipe(res);
           });

@@ -14,6 +14,11 @@ import {
   validateZonesCatalog,
 } from './dataValidator';
 import { GameEventBus } from './events';
+import { loadFixedMap, type BinaryFetcher } from './mapLoader';
+import {
+  validateTerrainMapCatalog,
+  type FixedMapData,
+} from './mapValidator';
 
 export const DATA_FILE_PATHS = {
   appearance: 'data/appearance.json',
@@ -25,6 +30,7 @@ export const DATA_FILE_PATHS = {
   terrainDensity: 'data/terrain_density.json',
   movement: 'data/movement.json',
   terrainSpeed: 'data/terrain_speed.json',
+  terrainMap: 'data/terrain_map.json',
 } as const;
 
 export type TextFetcher = (path: string) => Promise<string>;
@@ -42,7 +48,8 @@ async function defaultBrowserFetcher(filePath: string): Promise<string> {
 }
 
 export async function loadAndValidateContent(
-  fetcher: TextFetcher = defaultBrowserFetcher
+  fetcher: TextFetcher = defaultBrowserFetcher,
+  binaryFetcher?: BinaryFetcher
 ): Promise<ContentRegistry> {
   const loadSingle = async (file: string): Promise<unknown> => {
     const rawText = await fetcher(file);
@@ -59,6 +66,7 @@ export async function loadAndValidateContent(
     terrainDensityRaw,
     movementRaw,
     terrainSpeedRaw,
+    terrainMapRaw,
   ] = await Promise.all([
     loadSingle(DATA_FILE_PATHS.appearance),
     loadSingle(DATA_FILE_PATHS.traits),
@@ -69,6 +77,7 @@ export async function loadAndValidateContent(
     loadSingle(DATA_FILE_PATHS.terrainDensity),
     loadSingle(DATA_FILE_PATHS.movement),
     loadSingle(DATA_FILE_PATHS.terrainSpeed),
+    loadSingle(DATA_FILE_PATHS.terrainMap),
   ]);
 
   const appearance = validateAppearanceCatalog(appearanceRaw, DATA_FILE_PATHS.appearance);
@@ -92,6 +101,22 @@ export async function loadAndValidateContent(
     terrainSpeedRaw,
     DATA_FILE_PATHS.terrainSpeed
   );
+  const terrainMap = validateTerrainMapCatalog(
+    terrainMapRaw,
+    DATA_FILE_PATHS.terrainMap
+  );
+
+  const maps: Record<string, FixedMapData> = {};
+  if (binaryFetcher) {
+    for (const zone of zones.zones) {
+      if (!zone.mapId) continue;
+      maps[zone.mapId] = await loadFixedMap(zone.mapId, {
+        textFetcher: fetcher,
+        binaryFetcher,
+        catalog: terrainMap,
+      });
+    }
+  }
 
   return {
     appearance,
@@ -103,15 +128,18 @@ export async function loadAndValidateContent(
     terrainDensity,
     movement,
     terrainSpeed,
+    terrainMap,
+    maps,
   };
 }
 
 export async function bootstrapContentWithEvents(
   bus: GameEventBus,
-  fetcher?: TextFetcher
+  fetcher?: TextFetcher,
+  binaryFetcher?: BinaryFetcher
 ): Promise<ContentRegistry> {
   try {
-    const registry = await loadAndValidateContent(fetcher);
+    const registry = await loadAndValidateContent(fetcher, binaryFetcher);
     bus.emit('content:loaded', { registry });
     return registry;
   } catch (err) {

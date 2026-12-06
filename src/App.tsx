@@ -20,6 +20,7 @@ import {
   saveCharacterProfileDraft,
 } from './game/characterProfile';
 import { bootstrapContentWithEvents } from './game/contentLoader';
+import { defaultBinaryFetcher } from './game/mapLoader';
 import {
   ContentRegistry,
   ContentValidationErrorPayload,
@@ -100,7 +101,11 @@ export default function App() {
       setContentError(payload);
     });
 
-    bootstrapContentWithEvents(gameEventBus).catch(() => {
+    bootstrapContentWithEvents(
+      gameEventBus,
+      undefined,
+      defaultBinaryFetcher
+    ).catch(() => {
       // Handled through EventBus 'content:error'
     });
 
@@ -256,10 +261,13 @@ export default function App() {
     if (!registry) return;
     playMenuTone('confirm', settings);
     const savedProfile = saveCharacterProfileDraft(profile, registry, settings.language);
-    const defaultZone =
-      registry.zones.zones.find((z) => z.id === registry.zones.defaultZoneId) ??
-      registry.zones.zones[0];
-    const runSave = createInitialRunSave(savedProfile, selectedDifficulty, rules, defaultZone);
+    const selectedZone =
+      settings.mapId === 'testes'
+        ? registry.zones.zones.find((z) => !z.mapId)
+        : (registry.zones.zones.find((z) => z.mapId === settings.mapId) ??
+          registry.zones.zones.find((z) => z.id === registry.zones.defaultZoneId));
+    const zone = selectedZone ?? registry.zones.zones[0];
+    const runSave = createInitialRunSave(savedProfile, selectedDifficulty, rules, zone);
     gameEventBus.emit('world:enterRequested', { runSave, activeSlotIndex: null });
     setActiveRun({ runSave, slotIndex: null });
   };

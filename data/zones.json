@@ -1,5 +1,5 @@
 {
-  "defaultZoneId": "test_zone",
+  "defaultZoneId": "zona1",
   "zones": [
     {
       "id": "test_zone",
@@ -598,6 +598,87 @@
         "authoredRadius": 900,
         "treesPerChunk": 14,
         "propsPerChunk": 30,
+        "seasonPalettes": {
+          "spring": {
+            "base": "#1A2118",
+            "accent": "#222B1D",
+            "moss": "#314425",
+            "soil": "#1D1A14",
+            "litter": "#3A2E1E",
+            "snow": "#E7EEF3"
+          },
+          "summer": {
+            "base": "#141A14",
+            "accent": "#1B241A",
+            "moss": "#25381F",
+            "soil": "#191712",
+            "litter": "#2E2418",
+            "snow": "#E7EEF3"
+          },
+          "autumn": {
+            "base": "#1F1A13",
+            "accent": "#2A2217",
+            "moss": "#3B2B17",
+            "soil": "#211A12",
+            "litter": "#4A331B",
+            "snow": "#E7EEF3"
+          },
+          "winter": {
+            "base": "#1B2124",
+            "accent": "#232C30",
+            "moss": "#2A3438",
+            "soil": "#1B1D1E",
+            "litter": "#2C2A26",
+            "snow": "#DCE7ED"
+          },
+          "winter_snow": {
+            "base": "#252E33",
+            "accent": "#303A40",
+            "moss": "#39464C",
+            "soil": "#2A3034",
+            "litter": "#3A3D3E",
+            "snow": "#EDF4F8"
+          }
+        },
+        "snowCover": {
+          "winter": 0.55,
+          "winter_snow": 0.95
+        }
+      }
+    },
+    {
+      "id": "zona1",
+      "name": {
+        "pt-BR": "Zona 1 — Floresta da Queda",
+        "en": "Zone 1 — Fall Forest"
+      },
+      "width": 70400,
+      "height": 57600,
+      "defaultSeason": "autumn",
+      "mapId": "zona1",
+      "spawn": {
+        "x": 36792.80784705905,
+        "y": 26887.25991325781,
+        "facingAngle": 0.55
+      },
+      "playerCollisionRadius": 22,
+      "palette": {
+        "ground": "#10130F",
+        "groundAccent": "#181C15",
+        "grid": "#20261D",
+        "border": "#3B4034"
+      },
+      "obstacles": [],
+      "trees": [],
+      "props": [],
+      "generator": {
+        "seed": 20261205,
+        "chunkSize": 512,
+        "tileSize": 16,
+        "clearingRadius": 480,
+        "authoredRadius": 1200,
+        "treesPerChunk": 0,
+        "propsPerChunk": 0,
         "seasonPalettes": {
           "spring": {
             "base": "#1A2118",

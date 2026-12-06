@@ -123,6 +123,43 @@ function rgbaFromHex(hex: string, alpha: number): string {
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
 }
 
+/** Small separable box blur used to feather authored 4 m block edges. */
+function boxBlur(
+  source: Float32Array,
+  size: number,
+  radius: number
+): Float32Array {
+  const horizontal = new Float32Array(source.length);
+  const output = new Float32Array(source.length);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let total = 0;
+      let count = 0;
+      for (let dx = -radius; dx <= radius; dx++) {
+        const sx = x + dx;
+        if (sx < 0 || sx >= size) continue;
+        total += source[y * size + sx];
+        count++;
+      }
+      horizontal[y * size + x] = total / count;
+    }
+  }
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let total = 0;
+      let count = 0;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const sy = y + dy;
+        if (sy < 0 || sy >= size) continue;
+        total += horizontal[sy * size + x];
+        count++;
+      }
+      output[y * size + x] = total / count;
+    }
+  }
+  return output;
+}
+
 /**
  * Chunk-streamed terrain/decoration renderer.
  *
@@ -728,29 +765,38 @@ export class TerrainChunkRenderer {
     this.paintGroundDetail(ctx, chunk, profile);
     this.paintGrain(ctx, chunk);
 
-    // 4 m metric grid (160 px), baked once per chunk (no per-frame geometry cost).
-    ctx.strokeStyle = rgbaFromHex(this.zone.palette.grid, 0.5);
-    ctx.lineWidth = 1;
-    const gridStep = 160;
-    const firstGridX = Math.ceil(chunk.originX / gridStep) * gridStep;
-    const firstGridY = Math.ceil(chunk.originY / gridStep) * gridStep;
-    for (let gx = firstGridX; gx <= chunk.originX + this.chunkSize; gx += gridStep) {
-      const lx = localOffset + gx - chunk.originX + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(lx, 0);
-      ctx.lineTo(lx, textureSize);
-      ctx.stroke();
-    }
-    for (let gy = firstGridY; gy <= chunk.originY + this.chunkSize; gy += gridStep) {
-      const ly = localOffset + gy - chunk.originY + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(0, ly);
-      ctx.lineTo(textureSize, ly);
-      ctx.stroke();
+    // 4 m metric grid (160 px), baked once per chunk (no per-frame geometry
+    // cost). Fixed maps skip it: the authored 4 m blocks must never read as
+    // visible squares.
+    if (!this.terrain.hasFixedMap()) {
+      ctx.strokeStyle = rgbaFromHex(this.zone.palette.grid, 0.5);
+      ctx.lineWidth = 1;
+      const gridStep = 160;
+      const firstGridX = Math.ceil(chunk.originX / gridStep) * gridStep;
+      const firstGridY = Math.ceil(chunk.originY / gridStep) * gridStep;
+      for (let gx = firstGridX; gx <= chunk.originX + this.chunkSize; gx += gridStep) {
+        const lx = localOffset + gx - chunk.originX + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx, textureSize);
+        ctx.stroke();
+      }
+      for (let gy = firstGridY; gy <= chunk.originY + this.chunkSize; gy += gridStep) {
+        const ly = localOffset + gy - chunk.originY + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(0, ly);
+        ctx.lineTo(textureSize, ly);
+        ctx.stroke();
+      }
     }
 
     // Water bodies (ponds/rivers) baked into ground texture.
     this.drawWaterBodies(ctx, chunk, localOffset, textureSize);
+
+    // Fixed-map authored decor: fallen logs, ravine bridges, crash site and the
+    // abandoned camp. Drawn in code with coloured placeholders (no loot or
+    // interaction yet).
+    this.drawFixedMapDecor(ctx, chunk, localOffset, textureSize);
 
     // Authored obstacles are static, so bake them into the ground texture.
     for (const obstacle of chunk.obstacles) {
@@ -857,6 +903,17 @@ export class TerrainChunkRenderer {
           pixel = mixRgb(pixel, soilRgb, soilW * 0.88);
           pixel = mixRgb(pixel, mossRgb, mossW * 0.88);
 
+          // Fixed-map tint: authored terrain ids (beach, dark lake, burnt
+          // ground) reuse the four floor shaders but keep their own colour.
+          const tintAlpha = (neighbour.tintA?.[index] ?? 0) / 255;
+          if (tintAlpha > 0.001) {
+            pixel = mixRgb(pixel, {
+              r: neighbour.tintR?.[index] ?? 0,
+              g: neighbour.tintG?.[index] ?? 0,
+              b: neighbour.tintB?.[index] ?? 0,
+            }, tintAlpha);
+          }
+
           const shade = (neighbour.shades[index] ?? 128) / 128;
           pixel = shadeRgb(pixel, shade);
 
@@ -874,6 +931,18 @@ export class TerrainChunkRenderer {
       }
     }
 
+    // Fixed maps sample authored 4 m blocks: an extra 5x5 box pass feathers the
+    // block edges over roughly 2 m so they never read as a visible square grid.
+    const smoothR = this.terrain.hasFixedMap()
+      ? boxBlur(rawR, sourceSize, 2)
+      : rawR;
+    const smoothG = this.terrain.hasFixedMap()
+      ? boxBlur(rawG, sourceSize, 2)
+      : rawG;
+    const smoothB = this.terrain.hasFixedMap()
+      ? boxBlur(rawB, sourceSize, 2)
+      : rawB;
+
     // 3x3 tent smoothing ([1,2,1] separable) removes diagonal bilinear faceting
     // across neighbouring tiles while preserving seamless chunk borders.
     const image = tileCtx.createImageData(sourceSize, sourceSize);
@@ -888,37 +957,37 @@ export class TerrainChunkRenderer {
         const x2 = x + 1 < sourceSize ? x + 1 : sourceSize - 1;
 
         const r =
-          (rawR[y0 * sourceSize + x0] +
-            rawR[y0 * sourceSize + x1] * 2 +
-            rawR[y0 * sourceSize + x2] +
-            rawR[y1 * sourceSize + x0] * 2 +
-            rawR[y1 * sourceSize + x1] * 4 +
-            rawR[y1 * sourceSize + x2] * 2 +
-            rawR[y2 * sourceSize + x0] +
-            rawR[y2 * sourceSize + x1] * 2 +
-            rawR[y2 * sourceSize + x2]) /
+          (smoothR[y0 * sourceSize + x0] +
+            smoothR[y0 * sourceSize + x1] * 2 +
+            smoothR[y0 * sourceSize + x2] +
+            smoothR[y1 * sourceSize + x0] * 2 +
+            smoothR[y1 * sourceSize + x1] * 4 +
+            smoothR[y1 * sourceSize + x2] * 2 +
+            smoothR[y2 * sourceSize + x0] +
+            smoothR[y2 * sourceSize + x1] * 2 +
+            smoothR[y2 * sourceSize + x2]) /
           16;
         const g =
-          (rawG[y0 * sourceSize + x0] +
-            rawG[y0 * sourceSize + x1] * 2 +
-            rawG[y0 * sourceSize + x2] +
-            rawG[y1 * sourceSize + x0] * 2 +
-            rawG[y1 * sourceSize + x1] * 4 +
-            rawG[y1 * sourceSize + x2] * 2 +
-            rawG[y2 * sourceSize + x0] +
-            rawG[y2 * sourceSize + x1] * 2 +
-            rawG[y2 * sourceSize + x2]) /
+          (smoothG[y0 * sourceSize + x0] +
+            smoothG[y0 * sourceSize + x1] * 2 +
+            smoothG[y0 * sourceSize + x2] +
+            smoothG[y1 * sourceSize + x0] * 2 +
+            smoothG[y1 * sourceSize + x1] * 4 +
+            smoothG[y1 * sourceSize + x2] * 2 +
+            smoothG[y2 * sourceSize + x0] +
+            smoothG[y2 * sourceSize + x1] * 2 +
+            smoothG[y2 * sourceSize + x2]) /
           16;
         const b =
-          (rawB[y0 * sourceSize + x0] +
-            rawB[y0 * sourceSize + x1] * 2 +
-            rawB[y0 * sourceSize + x2] +
-            rawB[y1 * sourceSize + x0] * 2 +
-            rawB[y1 * sourceSize + x1] * 4 +
-            rawB[y1 * sourceSize + x2] * 2 +
-            rawB[y2 * sourceSize + x0] +
-            rawB[y2 * sourceSize + x1] * 2 +
-            rawB[y2 * sourceSize + x2]) /
+          (smoothB[y0 * sourceSize + x0] +
+            smoothB[y0 * sourceSize + x1] * 2 +
+            smoothB[y0 * sourceSize + x2] +
+            smoothB[y1 * sourceSize + x0] * 2 +
+            smoothB[y1 * sourceSize + x1] * 4 +
+            smoothB[y1 * sourceSize + x2] * 2 +
+            smoothB[y2 * sourceSize + x0] +
+            smoothB[y2 * sourceSize + x1] * 2 +
+            smoothB[y2 * sourceSize + x2]) /
           16;
 
         const offset = (y * sourceSize + x) * 4;
@@ -1154,6 +1223,236 @@ export class TerrainChunkRenderer {
         ctx.strokeRect(lx + 4, ly + 4, Math.max(2, body.width - 8), Math.max(2, body.height - 8));
         ctx.restore();
       }
+    }
+  }
+
+  /**
+   * Bakes the fixed map's static decor into the ground texture. Everything is a
+   * code-drawn placeholder for now; collision for logs comes from the capsule
+   * query in the simulation, and bridges from the ravine walkability test.
+   */
+  private drawFixedMapDecor(
+    ctx: CanvasRenderingContext2D,
+    chunk: TerrainChunk,
+    localOffset: number,
+    textureSize: number
+  ): void {
+    if (!this.terrain.hasFixedMap()) return;
+    const decor = this.terrain.getFixedChunkDecor(chunk.cx, chunk.cy);
+    const margin = 360;
+
+    const toLocalX = (x: number) => localOffset + x - chunk.originX;
+    const toLocalY = (y: number) => localOffset + y - chunk.originY;
+    const visible = (x: number, y: number, radius: number) =>
+      x + radius + margin > 0 &&
+      y + radius + margin > 0 &&
+      x - radius - margin < textureSize &&
+      y - radius - margin < textureSize;
+
+    for (const bridge of decor.bridges) {
+      const x = toLocalX(bridge.x);
+      const y = toLocalY(bridge.y);
+      const radius = bridge.lengthPx;
+      if (!visible(x, y, radius)) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(bridge.angle + Math.PI / 2);
+      const halfW = bridge.lengthPx / 2;
+      const halfH = bridge.widthPx / 2;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fillRect(-halfW + 4, -halfH + 5, bridge.lengthPx, bridge.widthPx);
+      ctx.fillStyle = '#5B4127';
+      ctx.fillRect(-halfW, -halfH, bridge.lengthPx, bridge.widthPx);
+      ctx.strokeStyle = '#3A2817';
+      ctx.lineWidth = 2;
+      for (let px = -halfW + 6; px < halfW; px += 13) {
+        ctx.beginPath();
+        ctx.moveTo(px, -halfH);
+        ctx.lineTo(px, halfH);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#7A5A36';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-halfW, -halfH, bridge.lengthPx, bridge.widthPx);
+      ctx.restore();
+    }
+
+    for (const log of decor.logs) {
+      const x = toLocalX(log.x);
+      const y = toLocalY(log.y);
+      const radius = log.lengthPx / 2 + log.radiusPx;
+      if (!visible(x, y, radius)) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(log.angle);
+      const halfLen = log.lengthPx / 2;
+      const r = log.radiusPx;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(4, 6, halfLen + r, r + 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4B3520';
+      ctx.beginPath();
+      ctx.moveTo(-halfLen, -r);
+      ctx.lineTo(halfLen, -r);
+      ctx.arc(halfLen, 0, r, -Math.PI / 2, Math.PI / 2);
+      ctx.lineTo(-halfLen, r);
+      ctx.arc(-halfLen, 0, r, Math.PI / 2, -Math.PI / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#2E2013';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-halfLen + r, 0);
+      ctx.lineTo(halfLen - r, 0);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(84, 112, 58, 0.5)';
+      ctx.beginPath();
+      ctx.ellipse(-halfLen * 0.2, -r * 0.4, halfLen * 0.4, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    for (const part of decor.vehicleParts) {
+      const x = toLocalX(part.x);
+      const y = toLocalY(part.y);
+      const radius = 300;
+      if (!visible(x, y, radius)) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(part.angle);
+      if (part.type === 'fus') {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(6, 8, 250, 58, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7C8085';
+        ctx.beginPath();
+        ctx.moveTo(-230, -40);
+        ctx.quadraticCurveTo(-260, 0, -230, 40);
+        ctx.lineTo(180, 46);
+        ctx.quadraticCurveTo(250, 22, 270, 0);
+        ctx.quadraticCurveTo(250, -22, 180, -46);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#5A5E63';
+        ctx.fillRect(-80, -18, 150, 36);
+        ctx.fillStyle = '#2B2620';
+        ctx.beginPath();
+        ctx.ellipse(120, 0, 42, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (part.type === 'wing') {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        ctx.fillRect(-160, 6, 330, 22);
+        ctx.fillStyle = '#6C7075';
+        ctx.beginPath();
+        ctx.moveTo(-170, 0);
+        ctx.lineTo(150, -26);
+        ctx.lineTo(170, 8);
+        ctx.lineTo(-150, 22);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#3A332B';
+        ctx.fillRect(-18, -10, 36, 20);
+        ctx.fillStyle = '#55504A';
+        ctx.fillRect(-12, -5, 18, 9);
+      }
+      ctx.restore();
+    }
+
+    for (const bag of decor.luggage) {
+      const x = toLocalX(bag.x);
+      const y = toLocalY(bag.y);
+      if (!visible(x, y, 60)) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(bag.angle);
+      const big = bag.type === 'mala_grande';
+      const w = big ? 46 : 34;
+      const h = big ? 30 : 24;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(-w / 2 + 3, -h / 2 + 4, w, h);
+      ctx.fillStyle = big ? '#3B4A63' : '#5B3A33';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeStyle = '#22252A';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.fillStyle = 'rgba(220, 210, 185, 0.45)';
+      ctx.fillRect(-w / 2 + 4, -2, w - 8, 4);
+      ctx.restore();
+    }
+
+    for (const element of decor.camp) {
+      const x = toLocalX(element.x);
+      const y = toLocalY(element.y);
+      if (!visible(x, y, 180)) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      if (element.type.startsWith('barraca')) {
+        const w = 150;
+        const h = 110;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        ctx.beginPath();
+        ctx.moveTo(-w / 2 + 4, h / 2 + 4);
+        ctx.lineTo(w / 2 + 4, h / 2 + 4);
+        ctx.lineTo(4, -h / 2 + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle =
+          element.type === 'barraca_de_pe_rasgada' ? '#5F6448' : '#4C5238';
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, h / 2);
+        ctx.lineTo(w / 2, h / 2);
+        ctx.lineTo(0, -h / 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#2F3322';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (element.type === 'fogueira_antiga') {
+        ctx.fillStyle = '#23231F';
+        ctx.beginPath();
+        ctx.arc(0, 0, 38, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#5A5142';
+        ctx.lineWidth = 6;
+        for (let i = 0; i < 7; i++) {
+          const angle = (i / 7) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(Math.cos(angle) * 34, Math.sin(angle) * 34, 7, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (element.type === 'caixotes') {
+        ctx.fillStyle = '#5A4026';
+        ctx.fillRect(-46, -34, 92, 68);
+        ctx.strokeStyle = '#2F2113';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-46, -34, 92, 68);
+        ctx.beginPath();
+        ctx.moveTo(-46, -34);
+        ctx.lineTo(46, 34);
+        ctx.moveTo(46, -34);
+        ctx.lineTo(-46, 34);
+        ctx.stroke();
+      } else if (element.type === 'placa_vardenia') {
+        ctx.fillStyle = '#8C8678';
+        ctx.fillRect(-42, -6, 84, 12);
+        ctx.fillStyle = '#4A4438';
+        ctx.fillRect(-48, -14, 6, 34);
+      } else if (element.type === 'latrina') {
+        ctx.fillStyle = '#4C4234';
+        ctx.fillRect(-26, -30, 52, 60);
+        ctx.strokeStyle = '#2A241B';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-26, -30, 52, 60);
+      } else {
+        ctx.fillStyle = '#4E4638';
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 

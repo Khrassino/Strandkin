@@ -134,6 +134,10 @@ export class TestZoneScene extends Phaser.Scene {
   private emitStats(): void {
     const rendererStats = this.terrainRenderer.getStats();
     const terrainStats = this.cfg.terrain.getStats();
+    const mapInfo = this.cfg.terrain.getFixedMapInfoAt(
+      this.currentX,
+      this.currentY
+    );
     this.cfg.bus.emit('world:statsUpdated', {
       zoneId: this.cfg.zone.id,
       fps: Math.round(this.game.loop.actualFps * 10) / 10,
@@ -162,6 +166,19 @@ export class TestZoneScene extends Phaser.Scene {
       reachablePercent:
         Math.round(this.terrainRenderer.getLastReachablePercent() * 10) / 10,
       debugVisibility: this.terrainRenderer.getDebugVisibility(),
+      ...(mapInfo
+        ? {
+            mapId: mapInfo.mapId,
+            mapBlockX: mapInfo.blockX,
+            mapBlockY: mapInfo.blockY,
+            mapMetersX: mapInfo.metersX,
+            mapMetersY: mapInfo.metersY,
+            terrainId: mapInfo.terrainId,
+            terrainName: mapInfo.terrainName,
+            densityRaw: mapInfo.densityRaw,
+            insideZone: mapInfo.insideZone,
+          }
+        : {}),
     });
   }
 

@@ -12,12 +12,24 @@ import {
 } from './characterProfile';
 import { ContentRegistry, PresetsDataCatalog, TraitsDataCatalog, TreeSeasonId, ZoneDef, isTreeSeasonId } from './dataValidator';
 
+export type SaveMapId = 'zona1' | 'testes';
+
 export interface WorldSavePosition {
   zoneId: string;
+  /**
+   * Which map the run uses. Optional for backwards compatibility: saves
+   * written before the fixed map existed have no `mapId` and load as
+   * `testes` (see `sanitizeWorldPosition`).
+   */
+  mapId?: SaveMapId;
   x: number;
   y: number;
   facingAngle: number;
   season?: TreeSeasonId;
+}
+
+function mapIdForZone(zone: ZoneDef): SaveMapId {
+  return zone.mapId === 'zona1' ? 'zona1' : 'testes';
 }
 
 export interface GameRunSave {
@@ -100,6 +112,7 @@ function sanitizeWorldPosition(
   if (!raw || typeof raw !== 'object') {
     return {
       zoneId: defaultZone.id,
+      mapId: mapIdForZone(defaultZone),
       x: defaultZone.spawn.x,
       y: defaultZone.spawn.y,
       facingAngle: defaultZone.spawn.facingAngle,
@@ -107,8 +120,14 @@ function sanitizeWorldPosition(
     };
   }
 
+  // Old saves have no `mapId`: they belong to the procedural test zone.
+  const mapId: SaveMapId = raw.mapId === 'zona1' ? 'zona1' : 'testes';
   const matchedZone =
-    registry.zones.zones.find((z) => z.id === raw.zoneId) ?? defaultZone;
+    mapId === 'zona1'
+      ? registry.zones.zones.find((z) => z.mapId === 'zona1') ?? defaultZone
+      : registry.zones.zones.find((z) => z.id === raw.zoneId && !z.mapId) ??
+        registry.zones.zones.find((z) => !z.mapId) ??
+        defaultZone;
   const x =
     typeof raw.x === 'number' && Number.isFinite(raw.x)
       ? Math.max(0, Math.min(matchedZone.width, raw.x))
@@ -127,6 +146,7 @@ function sanitizeWorldPosition(
 
   return {
     zoneId: matchedZone.id,
+    mapId,
     x,
     y,
     facingAngle,
@@ -263,6 +283,7 @@ export function createInitialRunSave(
     },
     world: {
       zoneId: zone.id,
+      mapId: mapIdForZone(zone),
       x: zone.spawn.x,
       y: zone.spawn.y,
       facingAngle: zone.spawn.facingAngle,

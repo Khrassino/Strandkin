@@ -65,6 +65,43 @@ export function SettingsPanel({
       </div>
 
       <div className="mt-7 space-y-7">
+        {/* Map Section */}
+        <div>
+          <h3 className="text-xs font-medium uppercase tracking-[0.18em] text-[#9A9E9F]">
+            {t.mapSection}
+          </h3>
+          <div className="mt-3 divide-y divide-white/8 border-y border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-4 py-3.5 text-sm text-[#D6D2C9]">
+              <span>{t.map}</span>
+              <div
+                role="radiogroup"
+                aria-label={t.map}
+                className="flex border border-white/15 divide-x divide-white/15"
+              >
+                {(['zona1', 'testes'] as const).map((mapId) => {
+                  const active = draft.mapId === mapId;
+                  return (
+                    <button
+                      key={mapId}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => updateField('mapId', mapId)}
+                      className={`px-3.5 py-1.5 text-xs tracking-[0.08em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-[#9E3B2B]/25 text-[#F1EDE4]'
+                          : 'text-[#8E9196] hover:text-[#ECE8DF]'
+                      }`}
+                    >
+                      {t.mapOptions[mapId]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Audio Section */}
         <div>
           <h3 className="text-xs font-medium uppercase tracking-[0.18em] text-[#9A9E9F]">
