@@ -14,15 +14,8 @@ import {
   sampleTerrainId,
   sampleZona,
 } from '../mapLoader';
-import {
-  forEachHexCellInRect,
-  type HexLatticeConfig,
-} from '../vegetation/hexLattice';
-import { sampleCanopySizeWeight } from '../vegetation/vegetationGenerator';
 import { generateVegetationForChunk } from '../vegetation/vegetationGenerator';
-import { metersToPixels } from '../vegetation/scale';
 import { fbm2D } from './noise';
-import { hash32, mulberry32 } from './rng';
 import type { TerrainChunk } from './terrainTypes';
 
 export interface FixedMapVegetationConfig {
@@ -149,18 +142,6 @@ function isWallCell(map: FixedMapData, x: number, y: number): boolean {
   return (sampleDensity(map, x, y) ?? 0) >= map.rules.wallDensityThreshold;
 }
 
-/** A passable cell immediately outside the authored invisible wall band. */
-function isWallFrontierCell(map: FixedMapData, x: number, y: number): boolean {
-  if (isWallCell(map, x, y)) return false;
-  const offset = map.blockSizePx;
-  return (
-    isWallCell(map, x - offset, y) ||
-    isWallCell(map, x + offset, y) ||
-    isWallCell(map, x, y - offset) ||
-    isWallCell(map, x, y + offset)
-  );
-}
-
 function canHostTree(map: FixedMapData, x: number, y: number): boolean {
   if (sampleZona(map, x, y) !== 1) return false;
   const terrainId = sampleTerrainId(map, x, y);
@@ -172,83 +153,10 @@ function canHostTree(map: FixedMapData, x: number, y: number): boolean {
   return true;
 }
 
-function addWallTrees(
-  config: FixedMapVegetationConfig,
-  chunk: TerrainChunk
-): ZoneTreeDef[] {
-  const { zone, map, vegetation } = config;
-  const generator = zone.generator;
-  if (!generator) return [];
-  const ppm = vegetation.scale.pixelsPerMeter;
-  const seed = generator.seed + 17;
-  const wallLattice: HexLatticeConfig = {
-    spacingPx: metersToPixels(map.rules.wallSpacingM, ppm),
-    jitterPx: metersToPixels(map.rules.wallJitterM, ppm),
-    seed: seed + 1201,
-  };
-  const trunkRadiusPx = metersToPixels(vegetation.tree.trunkRadiusM, ppm);
-  const trunkDiameterPx = metersToPixels(
-    vegetation.tree.trunkVisualDiameterM,
-    ppm
-  );
-  const canopyMinPx = metersToPixels(vegetation.tree.canopyDiameterM.min, ppm);
-  const canopyMaxPx = metersToPixels(vegetation.tree.canopyDiameterM.max, ppm);
-  const trees: ZoneTreeDef[] = [];
-
-  forEachHexCellInRect(
-    wallLattice,
-    chunk.originX,
-    chunk.originY,
-    chunk.originX + chunk.size,
-    chunk.originY + chunk.size,
-    (cell) => {
-      if (!isWallFrontierCell(map, cell.x, cell.y)) return;
-      if (!canHostTree(map, cell.x, cell.y)) return;
-      if (
-        Math.hypot(cell.x - zone.spawn.x, cell.y - zone.spawn.y) <
-        generator.authoredRadius
-      ) {
-        return;
-      }
-
-      const u = hash32(seed, cell.col, cell.row, 9301) / 4294967296;
-      const sizeRank = sampleCanopySizeWeight(u);
-      const canopyDiameter =
-        canopyMinPx + sizeRank * (canopyMaxPx - canopyMinPx);
-      const random = mulberry32(
-        (seed ^ (cell.col * 374761393) ^ (cell.row * 668265263)) >>> 0
-      );
-      const variant =
-        vegetation.tree.variants[
-          Math.floor(random() * vegetation.tree.variants.length)
-        ];
-      trees.push({
-        id: `wall_${chunk.cx}_${chunk.cy}_${cell.col}_${cell.row}`,
-        variant,
-        x: cell.x,
-        y: cell.y,
-        trunkRadius: trunkRadiusPx,
-        trunkDiameter: trunkDiameterPx,
-        canopyRadius: canopyDiameter / 2,
-        canopyDiameter,
-        seed: Math.floor(random() * 1_000_000_000),
-        rotation: random() * Math.PI * 2,
-        winterBare: random() < vegetation.tree.winterBareChance,
-        kind: 'tree',
-        blocksMovement: true,
-        densityRank: 0,
-        source: 'generated',
-      });
-    }
-  );
-
-  return trees;
-}
-
 /**
- * Adds density-scaled interior vegetation and a sparse visual tree row just
- * outside the authored high-density band. The band itself is an invisible,
- * walk-blocking frontier, not a dense wall of colliding tree trunks.
+ * Adds density-scaled vegetation right up to the invisible high-density
+ * frontier. Normal canopy spacing and tree-size variation continue through
+ * the approach area; only trunks inside the blocked band are omitted.
  */
 export function populateFixedMapVegetation(
   config: FixedMapVegetationConfig,
@@ -268,12 +176,12 @@ export function populateFixedMapVegetation(
 
   const kept = generated.filter((tree) => {
     if (!canHostTree(map, tree.x, tree.y)) return false;
-    // The invisible wall owns the high-density band and its immediate outer
-    // edge; the dedicated sparse frontier row is generated separately.
-    if (isWallCell(map, tree.x, tree.y) || isWallFrontierCell(map, tree.x, tree.y)) return false;
+    // Keep ordinary generated trees on the passable side right up to the
+    // invisible barrier. Their crowns may naturally overhang the blocked band.
+    if (isWallCell(map, tree.x, tree.y)) return false;
     return true;
   });
 
-  chunk.trees = kept.concat(addWallTrees(config, chunk));
+  chunk.trees = kept;
   return chunk.trees;
 }

@@ -333,8 +333,11 @@ test('density 255 frontier is an invisible barrier rather than a dense tree wall
   );
   assert.equal(treesInsideBarrier.length, 0, 'no tree trunks should be generated inside the invisible barrier');
   assert.ok(
-    chunk.trees.length < 20,
-    'the high-density band must no longer be filled with a dense wall of trees'
+    chunk.trees.some((tree) =>
+      (sampleDensity(map, tree.x, tree.y) ?? 0) < map.rules.wallDensityThreshold &&
+      Math.hypot(tree.x - wallPoint![0], tree.y - wallPoint![1]) < map.blockSizePx * 3
+    ),
+    'ordinary vegetation should reach the passable approach side of the barrier'
   );
 });
 
