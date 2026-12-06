@@ -244,36 +244,47 @@ export function generateVegetationForChunk(
   }
   const equivalentSizeTolerancePx = metersToPixels(0.5, ppm);
   const canopySpacingFactor = vegetation.tree.canopySpacingFactor ?? 0.9;
-  const acceptedTrees = allTreeCandidates.filter((candidate) => {
-    const candidateSize = candidate.canopyDiameter ?? candidate.canopyRadius * 2;
-    const candidatePriority = hash32(seed, Math.round(candidate.x), Math.round(candidate.y), 7793);
+  const candidatePriority = (tree: ZoneTreeDef) =>
+    hash32(seed, Math.round(tree.x), Math.round(tree.y), 7793);
+  const orderedCandidates = allTreeCandidates.slice().sort((a, b) => {
+    const sizeA = a.canopyDiameter ?? a.canopyRadius * 2;
+    const sizeB = b.canopyDiameter ?? b.canopyRadius * 2;
+    return sizeB - sizeA ||
+      candidatePriority(b) - candidatePriority(a) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  });
+  const acceptedTrees: ZoneTreeDef[] = [];
+  const acceptedCanopyBuckets = new Map<string, ZoneTreeDef[]>();
+  for (const candidate of orderedCandidates) {
     const bx = Math.floor(candidate.x / canopyBucketSize);
     const by = Math.floor(candidate.y / canopyBucketSize);
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const bucket = canopyBuckets.get(`${bx + dx}:${by + dy}`);
+    let blocked = false;
+    for (let dy = -1; dy <= 1 && !blocked; dy++) {
+      for (let dx = -1; dx <= 1 && !blocked; dx++) {
+        const bucket = acceptedCanopyBuckets.get(`${bx + dx}:${by + dy}`);
         if (!bucket) continue;
         for (const other of bucket) {
-          if (other === candidate) continue;
+          const candidateSize = candidate.canopyDiameter ?? candidate.canopyRadius * 2;
           const otherSize = other.canopyDiameter ?? other.canopyRadius * 2;
           const equivalentSize = Math.abs(otherSize - candidateSize) <= equivalentSizeTolerancePx;
-          const otherPriority = hash32(seed, Math.round(other.x), Math.round(other.y), 7793);
-          // Larger trees dominate nearby smaller candidates. Equivalent crowns
-          // use a stable hash so the same seed always keeps the same tree.
-          const outranks = equivalentSize
-            ? otherPriority > candidatePriority
-            : otherSize > candidateSize;
-          if (!outranks) continue;
           const spacingFactor = equivalentSize ? 1 : canopySpacingFactor;
           const minDistance =
             (candidate.canopyRadius + other.canopyRadius) * spacingFactor -
             canopyOverlapTolerancePx;
-          if (Math.hypot(candidate.x - other.x, candidate.y - other.y) < minDistance) return false;
+          if (Math.hypot(candidate.x - other.x, candidate.y - other.y) < minDistance) {
+            blocked = true;
+            break;
+          }
         }
       }
     }
-    return true;
-  });
+    if (blocked) continue;
+    acceptedTrees.push(candidate);
+    const key = `${bx}:${by}`;
+    const bucket = acceptedCanopyBuckets.get(key);
+    if (bucket) bucket.push(candidate);
+    else acceptedCanopyBuckets.set(key, [candidate]);
+  }
   const acceptedTreeSet = new Set(acceptedTrees);
   trees.length = 0;
   for (const tree of acceptedTrees) {
