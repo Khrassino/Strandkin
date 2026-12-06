@@ -4,6 +4,7 @@
   },
   "tree": {
     "canopyDiameterM": { "min": 3, "max": 8 },
+    "canopyOverlapToleranceM": 0.15,
     "trunkRadiusM": 0.2,
     "trunkVisualDiameterM": 0.4,
     "winterBareChance": 0.36,
