@@ -149,6 +149,18 @@ function isWallCell(map: FixedMapData, x: number, y: number): boolean {
   return (sampleDensity(map, x, y) ?? 0) >= map.rules.wallDensityThreshold;
 }
 
+/** A passable cell immediately outside the authored invisible wall band. */
+function isWallFrontierCell(map: FixedMapData, x: number, y: number): boolean {
+  if (isWallCell(map, x, y)) return false;
+  const offset = map.blockSizePx;
+  return (
+    isWallCell(map, x - offset, y) ||
+    isWallCell(map, x + offset, y) ||
+    isWallCell(map, x, y - offset) ||
+    isWallCell(map, x, y + offset)
+  );
+}
+
 function canHostTree(map: FixedMapData, x: number, y: number): boolean {
   if (sampleZona(map, x, y) !== 1) return false;
   const terrainId = sampleTerrainId(map, x, y);
@@ -190,7 +202,7 @@ function addWallTrees(
     chunk.originX + chunk.size,
     chunk.originY + chunk.size,
     (cell) => {
-      if (!isWallCell(map, cell.x, cell.y)) return;
+      if (!isWallFrontierCell(map, cell.x, cell.y)) return;
       if (!canHostTree(map, cell.x, cell.y)) return;
       if (
         Math.hypot(cell.x - zone.spawn.x, cell.y - zone.spawn.y) <
@@ -234,9 +246,9 @@ function addWallTrees(
 }
 
 /**
- * Adds the density-scaled vegetation set to a fixed-map chunk. Trees in the
- * authored 255-density frontier are generated from a 0.8 m lattice so the wall
- * can never expose a gap of 0.6 m or wider (trunk radius 0.2 m).
+ * Adds density-scaled interior vegetation and a sparse visual tree row just
+ * outside the authored high-density band. The band itself is an invisible,
+ * walk-blocking frontier, not a dense wall of colliding tree trunks.
  */
 export function populateFixedMapVegetation(
   config: FixedMapVegetationConfig,
@@ -256,8 +268,9 @@ export function populateFixedMapVegetation(
 
   const kept = generated.filter((tree) => {
     if (!canHostTree(map, tree.x, tree.y)) return false;
-    // The wall pass owns the 255-density band.
-    if (isWallCell(map, tree.x, tree.y)) return false;
+    // The invisible wall owns the high-density band and its immediate outer
+    // edge; the dedicated sparse frontier row is generated separately.
+    if (isWallCell(map, tree.x, tree.y) || isWallFrontierCell(map, tree.x, tree.y)) return false;
     return true;
   });
 

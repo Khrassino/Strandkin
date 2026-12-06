@@ -602,7 +602,7 @@ export function WorldHud({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="uppercase tracking-[0.12em]">
-                    {t.densityLabel ?? 'densidade'}
+                    {t.densityLabel ?? 'árvores (interior)'}
                   </span>
                   <span className="text-[#D6D2C9]">
                     {worldStats.densityMultiplier.toFixed(1)}×
