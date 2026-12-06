@@ -283,6 +283,10 @@ export function generateVegetationForChunk(
       if (Math.abs(tree.x - cell.x) > tree.canopyRadius + bushRadius || Math.abs(tree.y - cell.y) > tree.canopyRadius + bushRadius) continue;
       if (Math.hypot(cell.x - tree.x, cell.y - tree.y) < tree.canopyRadius + bushRadius - canopyOverlapTolerancePx) return;
     }
+    for (const tree of nearbyAuthoredTrees) {
+      if (Math.abs(tree.x - cell.x) > tree.canopyRadius + bushRadius || Math.abs(tree.y - cell.y) > tree.canopyRadius + bushRadius) continue;
+      if (Math.hypot(cell.x - tree.x, cell.y - tree.y) < tree.canopyRadius + bushRadius - canopyOverlapTolerancePx) return;
+    }
 
     const localScaleAt = densityMultiplierAt
       ? Math.max(0, densityMultiplierAt(cell.x, cell.y))
