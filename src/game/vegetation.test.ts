@@ -158,6 +158,55 @@ test('density multiplier nests generated trees and increases count monotonically
   }
 });
 
+test('canopy occupancy limits close crowns at high density', async () => {
+  const { zone, catalogs } = await loadFixtures();
+  const terrain = new TerrainWorld(zone, catalogs);
+  const trees: ZoneTreeDef[] = [];
+  for (let cy = 8; cy < 13; cy++) {
+    for (let cx = 8; cx < 13; cx++) {
+      const chunk = terrain.getChunk(cx, cy);
+      if (!chunk) continue;
+      for (const tree of chunk.trees) {
+        if (isGenerated(tree) && tree.kind === 'tree' && terrain.isTreeActive(tree, 8)) trees.push(tree);
+      }
+    }
+  }
+  const cellSize = 320;
+  const buckets = new Map<string, ZoneTreeDef[]>();
+  const key = (x: number, y: number) => `${x},${y}`;
+  for (const tree of trees) {
+    const bucketKey = key(Math.floor(tree.x / cellSize), Math.floor(tree.y / cellSize));
+    const bucket = buckets.get(bucketKey);
+    if (bucket) bucket.push(tree);
+    else buckets.set(bucketKey, [tree]);
+  }
+  const ppm = catalogs.vegetation.scale.pixelsPerMeter;
+  const tolerance = (catalogs.vegetation.tree.canopyOverlapToleranceM ?? 0.15) * ppm;
+  const factor = catalogs.vegetation.tree.canopySpacingFactor ?? 0.9;
+  let checked = 0;
+  for (const tree of trees) {
+    const gx = Math.floor(tree.x / cellSize);
+    const gy = Math.floor(tree.y / cellSize);
+    for (let oy = gy - 1; oy <= gy + 1; oy++) {
+      for (let ox = gx - 1; ox <= gx + 1; ox++) {
+        for (const other of buckets.get(key(ox, oy)) ?? []) {
+          if (other.id <= tree.id) continue;
+          const sizeA = tree.canopyDiameter ?? tree.canopyRadius * 2;
+          const sizeB = other.canopyDiameter ?? other.canopyRadius * 2;
+          const equivalent = Math.abs(sizeA - sizeB) <= 0.5 * ppm;
+          const spacing = equivalent ? 1 : factor;
+          const minimum = (tree.canopyRadius + other.canopyRadius) * spacing - tolerance;
+          const distance = Math.hypot(tree.x - other.x, tree.y - other.y);
+          assert.ok(distance >= minimum - 1e-6,
+            `crowns too close: ${(distance / ppm).toFixed(2)} m, required ${(minimum / ppm).toFixed(2)} m`);
+          checked++;
+        }
+      }
+    }
+  }
+  assert.ok(checked > 0, 'high-density sample must contain neighboring trees');
+});
+
 test('generator never creates trunk gaps between 0 and 0.6 m', async () => {
   const { zone, catalogs } = await loadFixtures();
   const terrain = new TerrainWorld(zone, catalogs);
