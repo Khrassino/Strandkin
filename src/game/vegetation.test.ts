@@ -198,7 +198,7 @@ test('canopy occupancy limits close crowns at high density', async () => {
           const minimum = (tree.canopyRadius + other.canopyRadius) * spacing - tolerance;
           const distance = Math.hypot(tree.x - other.x, tree.y - other.y);
           assert.ok(distance >= minimum - 1e-6,
-            `crowns too close: ${(distance / ppm).toFixed(2)} m, required ${(minimum / ppm).toFixed(2)} m`);
+            `crowns too close: ${tree.id} (${(sizeA / ppm).toFixed(2)} m) vs ${other.id} (${(sizeB / ppm).toFixed(2)} m), distance ${(distance / ppm).toFixed(2)} m, required ${(minimum / ppm).toFixed(2)} m`);
           checked++;
         }
       }
