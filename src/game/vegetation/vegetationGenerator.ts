@@ -109,12 +109,13 @@ export function generateVegetationForChunk(
   const canopyMaxPx = metersToPixels(vegetation.tree.canopyDiameterM.max, ppm);
   const minAuthoredGapPx = metersToPixels(collision.gaps.generationMinM, ppm);
 
+  const canopyOverlapTolerancePx = metersToPixels(vegetation.tree.canopyOverlapToleranceM ?? 0.15, ppm);
   const nearbyAuthoredTrees = zone.trees.filter(
     (tree) =>
-      tree.x >= chunk.originX - 240 &&
-      tree.x <= chunk.originX + chunk.size + 240 &&
-      tree.y >= chunk.originY - 240 &&
-      tree.y <= chunk.originY + chunk.size + 240
+      tree.x >= chunk.originX - canopyMaxPx &&
+      tree.x <= chunk.originX + chunk.size + canopyMaxPx &&
+      tree.y >= chunk.originY - canopyMaxPx &&
+      tree.y <= chunk.originY + chunk.size + canopyMaxPx
   );
 
   const treeSpacingPx = metersToPixels(vegetation.tree.lattice.spacingM, ppm);
@@ -141,7 +142,7 @@ export function generateVegetationForChunk(
   const maxX = chunk.originX + chunk.size;
   const maxY = chunk.originY + chunk.size;
 
-  forEachHexCellInRect(treeLattice, minX, minY, maxX, maxY, (cell) => {
+  forEachHexCellInRect(treeLattice, minX - canopyMaxPx, minY - canopyMaxPx, maxX + canopyMaxPx, maxY + canopyMaxPx, (cell) => {
     const u = hash32(seed, cell.col, cell.row, 5501) / 4294967296;
     const sizeRank = sampleCanopySizeWeight(u);
     const canopyDiameter =
@@ -159,13 +160,8 @@ export function generateVegetationForChunk(
     if (spawnDistance(zone, cell.x, cell.y) < clearingRadius) return;
     if (isInsideWater(collision, cell.x, cell.y, trunkRadiusPx + 8)) return;
     for (const authored of nearbyAuthoredTrees) {
-      if (authored.trunkRadius <= 0) continue;
-      if (
-        Math.hypot(cell.x - authored.x, cell.y - authored.y) <
-        trunkRadiusPx + authored.trunkRadius + minAuthoredGapPx
-      ) {
-        return;
-      }
+      if (authored.trunkRadius > 0 && Math.hypot(cell.x - authored.x, cell.y - authored.y) < trunkRadiusPx + authored.trunkRadius + minAuthoredGapPx) return;
+      if (authored.canopyRadius > 0 && Math.hypot(cell.x - authored.x, cell.y - authored.y) < canopyRadius + authored.canopyRadius - canopyOverlapTolerancePx) return;
     }
 
     const localScaleAt = densityMultiplierAt
@@ -218,6 +214,27 @@ export function generateVegetationForChunk(
     });
   });
 
+  // Resolve crown conflicts over the halo before retaining this chunk's trees.
+  // Larger crowns win; equal-sized crowns use a stable coordinate hash.
+  const allTreeCandidates = trees.slice();
+  const acceptedTrees = allTreeCandidates.filter((candidate) => {
+    const candidatePriority = hash32(seed, Math.round(candidate.x), Math.round(candidate.y), 7793);
+    return !allTreeCandidates.some((other) => {
+      if (other === candidate) return false;
+      const otherSize = other.canopyDiameter ?? other.canopyRadius * 2;
+      const candidateSize = candidate.canopyDiameter ?? candidate.canopyRadius * 2;
+      const otherPriority = hash32(seed, Math.round(other.x), Math.round(other.y), 7793);
+      const outranks = otherSize > candidateSize || (otherSize === candidateSize && otherPriority > candidatePriority);
+      if (!outranks) return false;
+      const minDistance = candidate.canopyRadius + other.canopyRadius - canopyOverlapTolerancePx;
+      return Math.hypot(candidate.x - other.x, candidate.y - other.y) < minDistance;
+    });
+  });
+  trees.length = 0;
+  for (const tree of acceptedTrees) {
+    if (tree.x >= minX && tree.x < maxX && tree.y >= minY && tree.y < maxY) trees.push(tree);
+  }
+
   const bushSpacingPx = metersToPixels(vegetation.bush.lattice.spacingM, ppm);
   const bushJitterPx = metersToPixels(vegetation.bush.lattice.jitterM, ppm);
   const bushLattice = {
@@ -244,6 +261,10 @@ export function generateVegetationForChunk(
     }
     if (spawnDistance(zone, cell.x, cell.y) < clearingRadius) return;
     if (isInsideWater(collision, cell.x, cell.y, bushRadius + 4)) return;
+    for (const tree of acceptedTrees) {
+      if (Math.abs(tree.x - cell.x) > tree.canopyRadius + bushRadius || Math.abs(tree.y - cell.y) > tree.canopyRadius + bushRadius) continue;
+      if (Math.hypot(cell.x - tree.x, cell.y - tree.y) < tree.canopyRadius + bushRadius - canopyOverlapTolerancePx) return;
+    }
 
     const localScaleAt = densityMultiplierAt
       ? Math.max(0, densityMultiplierAt(cell.x, cell.y))
