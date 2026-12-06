@@ -8,6 +8,7 @@ import {
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 import { mountPhaserWorld, WorldControllerHandle } from '../world/PhaserWorldController';
+import { FatiguePostProcessOverlay } from './FatiguePostProcessOverlay';
 import { WorldHud } from './WorldHud';
 
 interface WorldViewportProps {
@@ -49,9 +50,12 @@ export function WorldViewport({
     speedMultiplier: 1,
     sidewaysAngle: null,
     stamina: registry.movement.stamina.max,
+    staminaDrainRate: 0,
     movementMode: 'idle',
     exhausted: false,
     carryLoadRatio: 0,
+    conditioningLevel: registry.movement.conditioning.defaultLevelId,
+    bodyWeightLevel: registry.movement.bodyWeight.defaultLevelId,
   });
   const [worldStats, setWorldStats] = useState<WorldStatsUpdatedEvent | null>(null);
   const initialZone =
@@ -144,10 +148,18 @@ export function WorldViewport({
       data-speed-multiplier={String(worldPosition.speedMultiplier)}
       data-movement-mode={worldPosition.movementMode}
       data-stamina={worldPosition.stamina.toFixed(1)}
+      data-conditioning-level={worldPosition.conditioningLevel}
+      data-weight-level={worldPosition.bodyWeightLevel}
     >
       <div
         ref={containerRef}
         className="h-full w-full cursor-crosshair [&>canvas]:cursor-crosshair"
+      />
+      <FatiguePostProcessOverlay
+        bus={bus}
+        maxStamina={registry.movement.stamina.max}
+        paused={paused}
+        targetRef={containerRef}
       />
       <WorldHud
         texts={texts}

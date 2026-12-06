@@ -1,4 +1,4 @@
-import { TreeSeasonId, TreeVariantId } from './dataValidator';
+import { TreeSeasonId, TreeSnowCover, TreeVariantId } from './dataValidator';
 
 export interface TreeVariantPalette {
   deepShadow: string;
@@ -25,6 +25,25 @@ export interface RenderTreeCanopyOptions {
   season?: TreeSeasonId;
   winterBare?: boolean;
   trunkRadius?: number;
+  snowCover?: TreeSnowCover;
+}
+
+export function sampleTreeSnowCover(u: number): TreeSnowCover {
+  const clamped = u <= 0 ? 0 : u >= 1 ? 0.999999 : u;
+  if (clamped < 0.24) return 'partial';
+  if (clamped < 0.5) return 'heavy';
+  if (clamped < 0.78) return 'almost_full';
+  return 'full';
+}
+
+export function resolveTreeSnowCover(
+  seed: number,
+  explicit?: TreeSnowCover
+): TreeSnowCover {
+  if (explicit) return explicit;
+  const mixed =
+    ((Math.imul(Math.floor(seed) || 1, 2654435761) >>> 0) % 10000) / 10000;
+  return sampleTreeSnowCover(mixed);
 }
 
 export const TREE_VARIANT_PALETTES: Record<TreeVariantId, TreeVariantPalette> = {
@@ -763,8 +782,9 @@ function renderProtrudingDeadBranches(
 function renderBareBranchSnow(
   ctx: CanvasRenderingContext2D,
   segments: BranchSegment[],
-  _hubR: number,
-  rng: () => number
+  hubR: number,
+  rng: () => number,
+  snowCover: TreeSnowCover = 'partial'
 ): void {
   const snowPatches: Array<{
     x0: number;
@@ -774,20 +794,56 @@ function renderBareBranchSnow(
     width: number;
   }> = [];
 
-  for (const seg of segments) {
-    if (seg.depth > 1 || seg.width < 1.25) continue;
+  const maxDepth = snowCover === 'partial' ? 1 : 2;
+  const baseKeep0 =
+    snowCover === 'full'
+      ? 0.94
+      : snowCover === 'almost_full'
+        ? 0.86
+        : snowCover === 'heavy'
+          ? 0.72
+          : 0.54;
+  const baseKeep1 =
+    snowCover === 'full'
+      ? 0.88
+      : snowCover === 'almost_full'
+        ? 0.76
+        : snowCover === 'heavy'
+          ? 0.58
+          : 0.36;
+  const widthScale =
+    snowCover === 'full'
+      ? 0.94
+      : snowCover === 'almost_full'
+        ? 0.82
+        : snowCover === 'heavy'
+          ? 0.66
+          : 0.44;
 
-    // Windward bias (slight preference for upper/left facing boughs) + partial branch coverage
+  for (const seg of segments) {
+    if (seg.depth > maxDepth || seg.width < (snowCover === 'partial' ? 1.25 : 0.95)) {
+      continue;
+    }
+
+    // Windward bias (slight preference for upper/left facing boughs) + coverage scaling
     const midY = (seg.y0 + seg.y1) * 0.5;
     const midX = (seg.x0 + seg.x1) * 0.5;
-    const windBias = (midY < 0 ? 0.12 : -0.06) + (midX < 0 ? 0.06 : -0.04);
-    const keepChance = (seg.depth === 0 ? 0.54 : 0.36) + windBias;
+    const windBias = (midY < 0 ? 0.1 : -0.05) + (midX < 0 ? 0.05 : -0.03);
+    const baseChance = seg.depth === 0 ? baseKeep0 : seg.depth === 1 ? baseKeep1 : baseKeep1 * 0.82;
+    const keepChance = Math.min(0.98, baseChance + windBias);
     if (rng() > keepChance) continue;
 
-    // Clump along a partial sub-interval of the segment so snow breaks up organically
-    const t0 = seg.depth === 0 ? 0.14 + rng() * 0.24 : 0.05 + rng() * 0.22;
-    const t1 = Math.min(0.95, t0 + 0.42 + rng() * 0.38);
-    if (t1 - t0 < 0.22) continue;
+    // Longer cohesive snow ridges on heavy/almost_full/full branches
+    const fullLength = snowCover === 'full' || snowCover === 'almost_full';
+    const t0 = fullLength
+      ? rng() * 0.12
+      : seg.depth === 0
+        ? 0.14 + rng() * 0.24
+        : 0.05 + rng() * 0.22;
+    const t1 = fullLength
+      ? Math.min(0.98, t0 + 0.68 + rng() * 0.28)
+      : Math.min(0.95, t0 + 0.42 + rng() * 0.38);
+    if (t1 - t0 < 0.2) continue;
 
     const dx = seg.x1 - seg.x0;
     const dy = seg.y1 - seg.y0;
@@ -796,7 +852,7 @@ function renderBareBranchSnow(
       y0: seg.y0 + dy * t0,
       x1: seg.x0 + dx * t1,
       y1: seg.y0 + dy * t1,
-      width: Math.max(1.0, seg.width * (0.44 + rng() * 0.18)),
+      width: Math.max(1.05, seg.width * (widthScale + rng() * 0.2)),
     });
   }
 
@@ -805,9 +861,9 @@ function renderBareBranchSnow(
   ctx.lineJoin = 'round';
 
   // Pass 1: Subtle dark contact rim separating snow ridge from weathered bark
-  ctx.strokeStyle = 'rgba(10, 14, 18, 0.58)';
+  ctx.strokeStyle = 'rgba(10, 14, 18, 0.6)';
   for (const patch of snowPatches) {
-    ctx.lineWidth = patch.width + 1.1;
+    ctx.lineWidth = patch.width + 1.25;
     ctx.beginPath();
     ctx.moveTo(patch.x0 - 0.35, patch.y0 - 0.75);
     ctx.lineTo(patch.x1 - 0.35, patch.y1 - 0.75);
@@ -815,9 +871,9 @@ function renderBareBranchSnow(
   }
 
   // Pass 2: Cool shadowed snow base
-  ctx.strokeStyle = '#92A8BC';
+  ctx.strokeStyle = '#8FA7BC';
   for (const patch of snowPatches) {
-    ctx.lineWidth = patch.width + 0.15;
+    ctx.lineWidth = patch.width + 0.25;
     ctx.beginPath();
     ctx.moveTo(patch.x0 - 0.35, patch.y0 - 0.7);
     ctx.lineTo(patch.x1 - 0.35, patch.y1 - 0.7);
@@ -825,12 +881,28 @@ function renderBareBranchSnow(
   }
 
   // Pass 3: Muted winter snow crest resting along upper limb rim
-  ctx.strokeStyle = '#DFEAF3';
+  ctx.strokeStyle = '#E6EFF7';
   for (const patch of snowPatches) {
-    ctx.lineWidth = Math.max(0.75, patch.width * 0.68);
+    ctx.lineWidth = Math.max(0.8, patch.width * 0.72);
     ctx.beginPath();
     ctx.moveTo(patch.x0 - 0.45, patch.y0 - 1.05);
     ctx.lineTo(patch.x1 - 0.45, patch.y1 - 1.05);
+    ctx.stroke();
+  }
+
+  // Central snow cap over the trunk crown junction on heavy/almost_full/full bare trees
+  if (snowCover !== 'partial') {
+    const capR = hubR * (snowCover === 'full' ? 1.15 : snowCover === 'almost_full' ? 0.95 : 0.72);
+    const hubGrad = ctx.createRadialGradient(-capR * 0.2, -capR * 0.2, 0, 0, 0, capR);
+    hubGrad.addColorStop(0, '#EDF4FA');
+    hubGrad.addColorStop(0.65, '#C4D6E5');
+    hubGrad.addColorStop(1, '#849CB2');
+    ctx.fillStyle = hubGrad;
+    ctx.strokeStyle = 'rgba(10, 15, 20, 0.68)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(-0.4, -0.8, capR, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   }
 
@@ -848,7 +920,8 @@ export function renderBareBranchCrown(
   variant: TreeVariantId,
   seed: number,
   trunkRadius?: number,
-  snowy = false
+  snowy = false,
+  snowCover: TreeSnowCover = 'partial'
 ): void {
   const palette = BARE_WINTER_PALETTES[variant];
   const rng = mulberry32(seed * 131 + 29);
@@ -958,7 +1031,7 @@ export function renderBareBranchCrown(
   );
 
   if (snowy) {
-    renderBareBranchSnow(ctx, upperSegments, hubR, rng);
+    renderBareBranchSnow(ctx, upperSegments, hubR, rng, snowCover);
   }
 
   ctx.restore();
@@ -1073,8 +1146,208 @@ function tracePolygonPath(ctx: CanvasRenderingContext2D, points: FrondPoint[]): 
 }
 
 /**
+ * Paints the jagged snow apex star crowning a snowy pine spire.
+ */
+function renderSnowCrownStar(
+  ctx: CanvasRenderingContext2D,
+  canopyRadius: number,
+  tierRadius: number,
+  scale: number,
+  rng: () => number
+): void {
+  const spikeCount = 5;
+  const crownPts: FrondPoint[] = [];
+  const baseRot = rng() * Math.PI * 2;
+  const outerR = Math.max(2.6, tierRadius * 0.34 * scale);
+  const innerR = outerR * 0.48;
+  for (let i = 0; i < spikeCount * 2; i++) {
+    const r =
+      i % 2 === 0
+        ? outerR * (0.85 + rng() * 0.25)
+        : innerR * (0.85 + rng() * 0.25);
+    const a = baseRot + (i * Math.PI) / spikeCount;
+    crownPts.push({
+      x: Math.cos(a) * r - canopyRadius * 0.008,
+      y: Math.sin(a) * r - canopyRadius * 0.014,
+    });
+  }
+  tracePolygonPath(ctx, crownPts);
+  const capGrad = ctx.createRadialGradient(
+    -outerR * 0.2,
+    -outerR * 0.2,
+    0,
+    0,
+    0,
+    outerR
+  );
+  capGrad.addColorStop(0, '#F0F6FB');
+  capGrad.addColorStop(0.65, '#C8D8E6');
+  capGrad.addColorStop(1, '#849BB1');
+  ctx.fillStyle = capGrad;
+  ctx.strokeStyle = 'rgba(11, 16, 22, 0.72)';
+  ctx.lineWidth = Math.max(0.75, canopyRadius * 0.011);
+  ctx.fill();
+  ctx.stroke();
+}
+
+/**
+ * Paints a sculpted snow mantle tier for `almost_full` or `full` snow coverage:
+ * - `full`: completely covers the conifer tier polygon with layered glacier-blue shadows,
+ *   crisp snow crests, radial ridge strokes, and dark slate ink contour.
+ * - `almost_full`: envelops ~90% of the conifer tier in a cohesive snow blanket while pulling
+ *   back selectively on ~15-22% of lower/outer needle tips so dark evergreen spires still peek out.
+ */
+function renderBlanketedSnowTier(
+  ctx: CanvasRenderingContext2D,
+  canopyRadius: number,
+  tierRadius: number,
+  tierIdx: number,
+  tierCount: number,
+  boughCount: number,
+  points: FrondPoint[],
+  tips: BoughTip[],
+  snowCover: 'almost_full' | 'full',
+  rng: () => number
+): void {
+  const tierNorm = tierIdx / Math.max(1, tierCount - 1);
+  let snowPoints = points;
+
+  if (snowCover === 'almost_full') {
+    // 11 vertices per bough (valley + 4 left + tip + 4 right). Pull back a small fraction of
+    // outer tips/flanks on lower tiers so dark winter needles remain subtly visible at the fringe.
+    const vertsPerBough = 11;
+    const exposedChance = tierIdx === 0 ? 0.24 : tierIdx < tierCount - 1 ? 0.16 : 0.06;
+    const exposedBoughs: boolean[] = [];
+    for (let b = 0; b < boughCount; b++) {
+      const tip = tips[b];
+      const leeward = tip ? Math.cos(tip.angle + Math.PI * 0.65) < 0.05 : false;
+      exposedBoughs.push(rng() < (leeward ? exposedChance * 1.35 : exposedChance * 0.6));
+    }
+
+    snowPoints = points.map((pt, idx) => {
+      const boughIdx = Math.floor(idx / vertsPerBough);
+      const localIdx = idx % vertsPerBough;
+      const isExposedBough = exposedBoughs[boughIdx] === true;
+      // Vertex 5 is the primary outer tip; 3,4,6,7 are upper shoulders.
+      let shrink = 0.94 + rng() * 0.04;
+      if (isExposedBough) {
+        if (localIdx === 5) shrink = 0.68 + rng() * 0.1;
+        else if (localIdx >= 3 && localIdx <= 7) shrink = 0.78 + rng() * 0.08;
+        else shrink = 0.88 + rng() * 0.06;
+      } else if (localIdx === 0) {
+        // Slightly fuller valley bridging between snow-laden boughs
+        shrink = 0.96;
+      }
+      return {
+        x: pt.x * shrink - canopyRadius * 0.004,
+        y: pt.y * shrink - canopyRadius * 0.008,
+      };
+    });
+  }
+
+  // Inter-tier cool ice-blue drop shadow for full snow trees (almost_full already sits on shadowed pine)
+  if (snowCover === 'full' && tierIdx > 0) {
+    ctx.save();
+    ctx.translate(-canopyRadius * 0.025, canopyRadius * 0.045);
+    tracePolygonPath(ctx, snowPoints);
+    ctx.fillStyle = 'rgba(20, 36, 52, 0.44)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  tracePolygonPath(ctx, snowPoints);
+  const grad = ctx.createRadialGradient(
+    -tierRadius * 0.16,
+    -tierRadius * 0.18,
+    tierRadius * 0.12,
+    0,
+    0,
+    tierRadius * 1.06
+  );
+
+  if (tierIdx === 0) {
+    grad.addColorStop(0, '#6B849C');
+    grad.addColorStop(0.54, '#8BA4BA');
+    grad.addColorStop(0.84, '#BDD0E0');
+    grad.addColorStop(1, '#E2ECF5');
+  } else if (tierIdx < tierCount - 1) {
+    grad.addColorStop(0, '#7F98AE');
+    grad.addColorStop(0.42, '#AAC0D4');
+    grad.addColorStop(0.8, '#D4E3EF');
+    grad.addColorStop(1, '#EEF5FB');
+  } else {
+    grad.addColorStop(0, '#9FB6CA');
+    grad.addColorStop(0.48, '#D2E1EE');
+    grad.addColorStop(1, '#F5F9FD');
+  }
+
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Clipped cool valley ribs & luminous sunlit crest ridges
+  ctx.save();
+  tracePolygonPath(ctx, snowPoints);
+  ctx.clip();
+
+  for (const tip of tips) {
+    const ribAngle = tip.angle + Math.PI / boughCount;
+    ctx.strokeStyle = 'rgba(62, 86, 110, 0.42)';
+    ctx.lineWidth = Math.max(0.85, canopyRadius * 0.015);
+    ctx.beginPath();
+    ctx.moveTo(
+      Math.cos(ribAngle) * tierRadius * 0.24,
+      Math.sin(ribAngle) * tierRadius * 0.24
+    );
+    ctx.lineTo(
+      Math.cos(ribAngle) * tierRadius * 0.74,
+      Math.sin(ribAngle) * tierRadius * 0.74
+    );
+    ctx.stroke();
+
+    const isLit = Math.cos(tip.angle + Math.PI * 0.65) > -0.25;
+    ctx.strokeStyle = isLit
+      ? `rgba(255, 255, 255, ${0.42 + tierNorm * 0.28})`
+      : 'rgba(218, 232, 244, 0.34)';
+    ctx.lineWidth = Math.max(0.85, canopyRadius * 0.014);
+    ctx.lineCap = 'round';
+
+    const ridgeCount = canopyRadius >= 65 ? 3 : 2;
+    for (let s = 0; s < ridgeCount; s++) {
+      const fanAngle = tip.angle + (rng() - 0.5) * 0.16;
+      const r0 = tip.radius * (0.42 + rng() * 0.16);
+      const r1 = tip.radius * (0.8 + rng() * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(fanAngle) * r0, Math.sin(fanAngle) * r0);
+      ctx.lineTo(Math.cos(fanAngle) * r1, Math.sin(fanAngle) * r1);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  tracePolygonPath(ctx, snowPoints);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth =
+    snowCover === 'full'
+      ? Math.max(1.1, Math.min(2.0, canopyRadius * 0.02))
+      : Math.max(0.85, canopyRadius * 0.012);
+  ctx.strokeStyle =
+    snowCover === 'full' ? '#101B24' : 'rgba(11, 18, 25, 0.74)';
+  ctx.stroke();
+
+  if (tierIdx === tierCount - 1) {
+    renderSnowCrownStar(
+      ctx,
+      canopyRadius,
+      tierRadius,
+      snowCover === 'full' ? 1.25 : 1.18,
+      rng
+    );
+  }
+}
+
+/**
  * Paints jagged, needle-clinging snow drifts resting along pine bough spines
- * so dark evergreens remain clearly visible underneath rather than blanketed.
+ * for `partial` and `heavy` snow coverage levels.
  */
 function renderTierSnowPatches(
   ctx: CanvasRenderingContext2D,
@@ -1083,20 +1356,38 @@ function renderTierSnowPatches(
   tierIdx: number,
   tierCount: number,
   tips: BoughTip[],
-  rng: () => number
+  rng: () => number,
+  snowCover: 'partial' | 'heavy' = 'partial'
 ): void {
   const tierNorm = tierIdx / Math.max(1, tierCount - 1);
-  const baseSnowChance = tierIdx === 0 ? 0.26 : tierIdx < tierCount - 1 ? 0.48 : 0.68;
+  const isHeavy = snowCover === 'heavy';
+  const baseSnowChance = isHeavy
+    ? tierIdx === 0
+      ? 0.62
+      : tierIdx < tierCount - 1
+        ? 0.78
+        : 0.94
+    : tierIdx === 0
+      ? 0.26
+      : tierIdx < tierCount - 1
+        ? 0.48
+        : 0.68;
 
   for (const tip of tips) {
     // Windward bias toward upper/left quadrant while preserving natural variation
     const windDot = Math.cos(tip.angle + Math.PI * 0.65);
-    const localChance = Math.min(0.86, Math.max(0.14, baseSnowChance + windDot * 0.16));
+    const maxChance = isHeavy ? 0.97 : 0.86;
+    const minChance = isHeavy ? 0.44 : 0.14;
+    const localChance = Math.min(
+      maxChance,
+      Math.max(minChance, baseSnowChance + windDot * 0.16)
+    );
     if (rng() > localChance) continue;
 
-    const rOuter = tip.radius * (0.86 + rng() * 0.08);
-    const rInner = tip.radius * (0.48 + rng() * 0.16);
-    const halfSpread = (0.085 + rng() * 0.045) * (1 - tierNorm * 0.12);
+    const rOuter = tip.radius * ((isHeavy ? 0.9 : 0.86) + rng() * 0.08);
+    const rInner = tip.radius * ((isHeavy ? 0.36 : 0.48) + rng() * 0.16);
+    const halfSpread =
+      ((isHeavy ? 0.12 : 0.085) + rng() * 0.05) * (1 - tierNorm * 0.12);
     const skew = (rng() - 0.5) * 0.03;
 
     const aL = tip.angle - halfSpread + skew;
@@ -1154,46 +1445,30 @@ function renderTierSnowPatches(
     ctx.stroke();
 
     // Occasional smaller snow fleck on side needle tuft
-    if (rng() < 0.4) {
+    if (rng() < (isHeavy ? 0.68 : 0.4)) {
       const sideSign = rng() < 0.5 ? -1 : 1;
-      const fleckAngle = tip.angle + sideSign * (halfSpread * 1.55);
-      const fleckR0 = tip.radius * 0.64;
-      const fleckR1 = tip.radius * 0.8;
+      const fleckAngle = tip.angle + sideSign * (halfSpread * 1.45);
+      const fleckR0 = tip.radius * 0.6;
+      const fleckR1 = tip.radius * 0.82;
       ctx.strokeStyle = '#DCE8F2';
-      ctx.lineWidth = Math.max(1.0, canopyRadius * 0.015);
+      ctx.lineWidth = Math.max(1.0, canopyRadius * (isHeavy ? 0.018 : 0.015));
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(Math.cos(fleckAngle) * fleckR0, Math.sin(fleckAngle) * fleckR0 - 0.4);
-      ctx.lineTo(Math.cos(fleckAngle) * fleckR1, Math.sin(fleckAngle) * fleckR1 - 0.4);
+      ctx.moveTo(
+        Math.cos(fleckAngle) * fleckR0,
+        Math.sin(fleckAngle) * fleckR0 - 0.4
+      );
+      ctx.lineTo(
+        Math.cos(fleckAngle) * fleckR1,
+        Math.sin(fleckAngle) * fleckR1 - 0.4
+      );
       ctx.stroke();
     }
   }
 
-  // Asymmetric jagged star snow tuft crowning the top pine spire (no flat circle button)
+  // Asymmetric jagged star snow tuft crowning the top pine spire
   if (tierIdx === tierCount - 1) {
-    const spikeCount = 5;
-    const crownPts: FrondPoint[] = [];
-    const baseRot = rng() * Math.PI * 2;
-    const outerR = Math.max(2.6, tierRadius * 0.34);
-    const innerR = outerR * 0.48;
-    for (let i = 0; i < spikeCount * 2; i++) {
-      const r = i % 2 === 0 ? outerR * (0.85 + rng() * 0.25) : innerR * (0.85 + rng() * 0.25);
-      const a = baseRot + (i * Math.PI) / spikeCount;
-      crownPts.push({
-        x: Math.cos(a) * r - canopyRadius * 0.008,
-        y: Math.sin(a) * r - canopyRadius * 0.014,
-      });
-    }
-    tracePolygonPath(ctx, crownPts);
-    const capGrad = ctx.createRadialGradient(-outerR * 0.2, -outerR * 0.2, 0, 0, 0, outerR);
-    capGrad.addColorStop(0, '#EBF2F8');
-    capGrad.addColorStop(0.65, '#C9D8E5');
-    capGrad.addColorStop(1, '#879EB3');
-    ctx.fillStyle = capGrad;
-    ctx.strokeStyle = 'rgba(11, 16, 22, 0.7)';
-    ctx.lineWidth = Math.max(0.75, canopyRadius * 0.011);
-    ctx.fill();
-    ctx.stroke();
+    renderSnowCrownStar(ctx, canopyRadius, tierRadius, isHeavy ? 1.15 : 1.0, rng);
   }
 }
 
@@ -1211,11 +1486,20 @@ export function renderPineCanopy(
 ): void {
   const season: TreeSeasonId = options.season ?? 'summer';
   const winterBare = Boolean(options.winterBare);
+  const snowCover: TreeSnowCover = options.snowCover ?? 'partial';
   const isWinter = season === 'winter' || season === 'winter_snow';
   const isSnowy = season === 'winter_snow';
 
   if (isWinter && winterBare) {
-    renderBareBranchCrown(ctx, canopyRadius, variant, seed, options.trunkRadius, isSnowy);
+    renderBareBranchCrown(
+      ctx,
+      canopyRadius,
+      variant,
+      seed,
+      options.trunkRadius,
+      isSnowy,
+      snowCover
+    );
     return;
   }
 
@@ -1232,16 +1516,21 @@ export function renderPineCanopy(
     tierCount === 5 ? [15, 13, 11, 9, 7] : [13, 11, 8, 6];
   const thinFactor = isWinter ? 0.45 : season === 'autumn' ? 0.16 : 0;
 
-  // Deterministic angles for exposed dead branches in autumn / winter
+  const fullSnowBlanket = isSnowy && snowCover === 'full';
+  const almostFullSnow = isSnowy && snowCover === 'almost_full';
+
+  // Deterministic angles for exposed dead branches in autumn / winter (omitted on 100% snow-covered trees)
   const exposedBranchAngles: number[] = [];
-  if (season === 'autumn' || isWinter) {
-    const branchClusterCount = isWinter
-      ? canopyRadius >= 60
-        ? 5
-        : 4
-      : canopyRadius >= 65
-        ? 2
-        : 1;
+  if (!fullSnowBlanket && (season === 'autumn' || isWinter)) {
+    const branchClusterCount = almostFullSnow
+      ? 2
+      : isWinter
+        ? canopyRadius >= 60
+          ? 5
+          : 4
+        : canopyRadius >= 65
+          ? 2
+          : 1;
     const baseTwigAngle = rng() * Math.PI * 2;
     for (let b = 0; b < branchClusterCount; b++) {
       exposedBranchAngles.push(
@@ -1274,7 +1563,7 @@ export function renderPineCanopy(
       tierRadius,
       boughCount,
       palette.jaggedness,
-      thinFactor,
+      fullSnowBlanket ? 0.12 : thinFactor,
       rng
     );
 
@@ -1284,6 +1573,23 @@ export function renderPineCanopy(
 
     ctx.save();
     ctx.translate(tierOffsetX, tierOffsetY);
+
+    if (fullSnowBlanket) {
+      renderBlanketedSnowTier(
+        ctx,
+        canopyRadius,
+        tierRadius,
+        tierIdx,
+        tierCount,
+        boughCount,
+        points,
+        tips,
+        'full',
+        rng
+      );
+      ctx.restore();
+      continue;
+    }
 
     // Inter-tier soft drop shadow onto the boughs underneath
     if (tierIdx > 0) {
@@ -1396,22 +1702,38 @@ export function renderPineCanopy(
 
     // Sculpted snow drifts resting atop the boughs in snowy winter
     if (isSnowy) {
-      renderTierSnowPatches(
-        ctx,
-        canopyRadius,
-        tierRadius,
-        tierIdx,
-        tierCount,
-        tips,
-        rng
-      );
+      if (almostFullSnow) {
+        renderBlanketedSnowTier(
+          ctx,
+          canopyRadius,
+          tierRadius,
+          tierIdx,
+          tierCount,
+          boughCount,
+          points,
+          tips,
+          'almost_full',
+          rng
+        );
+      } else {
+        renderTierSnowPatches(
+          ctx,
+          canopyRadius,
+          tierRadius,
+          tierIdx,
+          tierCount,
+          tips,
+          rng,
+          snowCover === 'heavy' ? 'heavy' : 'partial'
+        );
+      }
     }
 
     ctx.restore();
   }
 
   // In harsh winter, draw 1-2 smaller exposed twigs near the upper crown too
-  if (isWinter && exposedBranchAngles.length > 0) {
+  if (!fullSnowBlanket && !almostFullSnow && isWinter && exposedBranchAngles.length > 0) {
     renderProtrudingDeadBranches(
       ctx,
       canopyRadius,
@@ -1472,8 +1794,10 @@ export function renderBushCanopy(
 ): void {
   const season: TreeSeasonId = options.season ?? 'summer';
   const palette = SEASONAL_TREE_PALETTES[season][variant];
+  const snowCover: TreeSnowCover = options.snowCover ?? 'partial';
   const isWinter = season === 'winter' || season === 'winter_snow';
   const isSnowy = season === 'winter_snow';
+  const fullSnowBush = isSnowy && snowCover === 'full';
   const rng = mulberry32(seed * 73 + 19);
 
   ctx.save();
@@ -1491,7 +1815,7 @@ export function renderBushCanopy(
   for (let i = 0; i < lobeCount; i++) {
     const angle = baseRot + i * step + (rng() - 0.5) * step * 0.34;
     const dist = bushRadius * (0.42 + rng() * 0.16);
-    const r = bushRadius * (0.44 + rng() * 0.12) * (isWinter ? 0.88 : 1);
+    const r = bushRadius * (0.44 + rng() * 0.12) * (isWinter && !fullSnowBush ? 0.88 : 1);
     lobeData.push({
       angle,
       cx: Math.cos(angle) * dist,
@@ -1500,9 +1824,9 @@ export function renderBushCanopy(
     });
   }
 
-  // Winter exposed shrub twigs underneath upper leaf clusters
-  if (isWinter || season === 'autumn') {
-    const twigCount = isWinter ? 6 : 3;
+  // Winter exposed shrub twigs underneath upper leaf clusters (omitted when fully snowed under)
+  if (!fullSnowBush && (isWinter || season === 'autumn')) {
+    const twigCount = snowCover === 'almost_full' && isSnowy ? 3 : isWinter ? 6 : 3;
     ctx.strokeStyle = '#3B2D22';
     ctx.lineWidth = Math.max(1.1, bushRadius * 0.055);
     ctx.lineCap = 'round';
@@ -1514,6 +1838,53 @@ export function renderBushCanopy(
       ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
       ctx.stroke();
     }
+  }
+
+  if (fullSnowBush) {
+    // 100% snow-covered rounded bush mound
+    for (const lobe of lobeData) {
+      const lobeGrad = ctx.createRadialGradient(
+        lobe.cx - lobe.r * 0.2,
+        lobe.cy - lobe.r * 0.2,
+        0,
+        lobe.cx,
+        lobe.cy,
+        lobe.r
+      );
+      lobeGrad.addColorStop(0, '#E7F0F7');
+      lobeGrad.addColorStop(0.65, '#BFD2E2');
+      lobeGrad.addColorStop(1, '#849CB2');
+      ctx.beginPath();
+      ctx.arc(lobe.cx, lobe.cy, lobe.r, 0, Math.PI * 2);
+      ctx.fillStyle = lobeGrad;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.05, bushRadius * 0.044);
+      ctx.strokeStyle = '#0F1922';
+      ctx.stroke();
+    }
+
+    const moundR = bushRadius * 0.74;
+    const moundGrad = ctx.createRadialGradient(
+      -moundR * 0.2,
+      -moundR * 0.22,
+      moundR * 0.08,
+      0,
+      0,
+      moundR
+    );
+    moundGrad.addColorStop(0, '#F5F9FD');
+    moundGrad.addColorStop(0.62, '#D3E2EE');
+    moundGrad.addColorStop(1, '#9BB1C5');
+    ctx.beginPath();
+    ctx.arc(-bushRadius * 0.03, -bushRadius * 0.04, moundR, 0, Math.PI * 2);
+    ctx.fillStyle = moundGrad;
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.8, bushRadius * 0.03);
+    ctx.strokeStyle = 'rgba(15, 25, 34, 0.5)';
+    ctx.stroke();
+
+    ctx.restore();
+    return;
   }
 
   // Outer inked leafy lobes
@@ -1573,22 +1944,49 @@ export function renderBushCanopy(
 
   // Snow patches clinging to upper shrub lobes
   if (isSnowy) {
+    const keepLobeChance =
+      snowCover === 'almost_full' ? 0.94 : snowCover === 'heavy' ? 0.82 : 0.62;
+    const sizeScale =
+      snowCover === 'almost_full' ? 0.72 : snowCover === 'heavy' ? 0.56 : 0.42;
+
     for (let i = 0; i < lobeData.length; i++) {
-      if (rng() > 0.62) continue;
+      if (rng() > keepLobeChance) continue;
       const lobe = lobeData[i];
-      const sx = lobe.cx * 0.7 - bushRadius * 0.04;
-      const sy = lobe.cy * 0.7 - bushRadius * 0.08;
-      const sr = lobe.r * (0.42 + rng() * 0.16);
+      const sx = lobe.cx * (snowCover === 'almost_full' ? 0.82 : 0.7) - bushRadius * 0.04;
+      const sy = lobe.cy * (snowCover === 'almost_full' ? 0.82 : 0.7) - bushRadius * 0.08;
+      const sr = lobe.r * (sizeScale + rng() * 0.16);
       const snowGrad = ctx.createRadialGradient(sx - sr * 0.2, sy - sr * 0.2, 0, sx, sy, sr);
-      snowGrad.addColorStop(0, '#EAF2F8');
+      snowGrad.addColorStop(0, '#EDF5FB');
       snowGrad.addColorStop(0.65, '#C8D8E6');
-      snowGrad.addColorStop(1, '#8CA2B6');
+      snowGrad.addColorStop(1, '#849CB2');
       ctx.beginPath();
-      ctx.ellipse(sx, sy, sr, sr * 0.78, lobe.angle, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy, sr, sr * (snowCover === 'almost_full' ? 0.88 : 0.78), lobe.angle, 0, Math.PI * 2);
       ctx.fillStyle = snowGrad;
       ctx.fill();
       ctx.lineWidth = Math.max(0.65, bushRadius * 0.025);
-      ctx.strokeStyle = 'rgba(11, 16, 22, 0.55)';
+      ctx.strokeStyle = 'rgba(11, 16, 22, 0.62)';
+      ctx.stroke();
+    }
+
+    if (snowCover === 'heavy' || snowCover === 'almost_full') {
+      const capR = bushRadius * (snowCover === 'almost_full' ? 0.62 : 0.42);
+      const capGrad = ctx.createRadialGradient(
+        -capR * 0.22,
+        -capR * 0.22,
+        0,
+        -bushRadius * 0.03,
+        -bushRadius * 0.05,
+        capR
+      );
+      capGrad.addColorStop(0, '#F3F8FC');
+      capGrad.addColorStop(0.65, '#CCE0EE');
+      capGrad.addColorStop(1, '#8BA3B9');
+      ctx.beginPath();
+      ctx.arc(-bushRadius * 0.03, -bushRadius * 0.05, capR, 0, Math.PI * 2);
+      ctx.fillStyle = capGrad;
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.7, bushRadius * 0.028);
+      ctx.strokeStyle = 'rgba(11, 16, 22, 0.64)';
       ctx.stroke();
     }
   }

@@ -116,7 +116,8 @@
           "canopyRadius": 94,
           "seed": 1041,
           "rotation": 0.25,
-          "winterBare": false
+          "winterBare": false,
+          "snowCover": "almost_full"
         },
         {
           "id": "pine_west_medium",
@@ -127,7 +128,8 @@
           "canopyRadius": 86,
           "seed": 2087,
           "rotation": -0.4,
-          "winterBare": true
+          "winterBare": true,
+          "snowCover": "heavy"
         },
         {
           "id": "pine_northwest_large",
@@ -138,7 +140,8 @@
           "canopyRadius": 152,
           "seed": 3193,
           "rotation": 1.1,
-          "winterBare": false
+          "winterBare": false,
+          "snowCover": "full"
         },
         {
           "id": "pine_north_young",
@@ -149,7 +152,8 @@
           "canopyRadius": 78,
           "seed": 4421,
           "rotation": 0.65,
-          "winterBare": true
+          "winterBare": true,
+          "snowCover": "almost_full"
         },
         {
           "id": "pine_northeast_medium",
@@ -160,7 +164,8 @@
           "canopyRadius": 106,
           "seed": 5509,
           "rotation": -1.25,
-          "winterBare": false
+          "winterBare": false,
+          "snowCover": "full"
         },
         {
           "id": "pine_southeast_giant",
@@ -171,7 +176,8 @@
           "canopyRadius": 160,
           "seed": 6637,
           "rotation": 2.15,
-          "winterBare": true
+          "winterBare": true,
+          "snowCover": "partial"
         },
         {
           "id": "pine_south_medium",
@@ -182,7 +188,8 @@
           "canopyRadius": 92,
           "seed": 7719,
           "rotation": -0.85,
-          "winterBare": false
+          "winterBare": false,
+          "snowCover": "heavy"
         },
         {
           "id": "pine_southwest_large",
@@ -193,7 +200,8 @@
           "canopyRadius": 126,
           "seed": 8831,
           "rotation": 1.7,
-          "winterBare": true
+          "winterBare": true,
+          "snowCover": "almost_full"
         },
         {
           "id": "pine_far_east_young",
@@ -204,7 +212,8 @@
           "canopyRadius": 74,
           "seed": 9157,
           "rotation": 0.9,
-          "winterBare": false
+          "winterBare": false,
+          "snowCover": "partial"
         },
         {
           "id": "pine_clearing_edge_young",
@@ -215,7 +224,8 @@
           "canopyRadius": 82,
           "seed": 9823,
           "rotation": -0.15,
-          "winterBare": true
+          "winterBare": true,
+          "snowCover": "partial"
         },
         {
           "id": "pine_deep_north_large",
@@ -226,7 +236,8 @@
           "canopyRadius": 144,
           "seed": 1123,
           "rotation": 2.6,
-          "winterBare": false
+          "winterBare": false,
+          "snowCover": "almost_full"
         },
         {
           "id": "passage_normal_n",

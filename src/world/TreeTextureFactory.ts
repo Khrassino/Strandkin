@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import type { TreeSeasonId, ZoneTreeDef } from '../game/dataValidator';
+import type { TreeSeasonId, TreeSnowCover, ZoneTreeDef } from '../game/dataValidator';
 import {
   SEASONAL_TREE_PALETTES,
   renderBushCanopy,
@@ -7,6 +7,7 @@ import {
   renderPineCanopy,
   renderTreeGroundShadow,
   renderWoodTrunk,
+  resolveTreeSnowCover,
 } from '../game/treeRenderer';
 import { hash32 } from '../game/terrain/rng';
 
@@ -21,6 +22,13 @@ const VARIANT_INDEX: Record<string, number> = {
   spruce_teal: 2,
   sage_conifer: 3,
   emerald_pine: 4,
+};
+
+const SNOW_COVER_INDEX: Record<TreeSnowCover, number> = {
+  partial: 0,
+  heavy: 1,
+  almost_full: 2,
+  full: 3,
 };
 
 function resolveBucket(radius: number, buckets: readonly number[]): number {
@@ -59,13 +67,20 @@ export class TreeTextureFactory {
     return resolveBucket(radius, TRUNK_BUCKETS);
   }
 
+  resolveSnowCover(tree: ZoneTreeDef, season: TreeSeasonId): TreeSnowCover {
+    if (season !== 'winter_snow') return 'partial';
+    return resolveTreeSnowCover(tree.seed, tree.snowCover);
+  }
+
   getCanopyKey(tree: ZoneTreeDef, season: TreeSeasonId): string {
     const bucket = this.resolveCanopyBucket(tree);
+    const snowSuffix =
+      season === 'winter_snow' ? `-${this.resolveSnowCover(tree, season)}` : '';
     if (isBush(tree)) {
-      return `strandkin-bush-canopy-${tree.variant}-${bucket}-${season}`;
+      return `strandkin-bush-canopy-${tree.variant}-${bucket}-${season}${snowSuffix}`;
     }
     const bare = isBareSeason(season, tree.winterBare) ? 'bare' : 'full';
-    return `strandkin-tree-canopy-${tree.variant}-${bucket}-${season}-${bare}`;
+    return `strandkin-tree-canopy-${tree.variant}-${bucket}-${season}-${bare}${snowSuffix}`;
   }
 
   ensureCanopy(tree: ZoneTreeDef, season: TreeSeasonId): string {
@@ -74,6 +89,7 @@ export class TreeTextureFactory {
 
     const bucket = this.resolveCanopyBucket(tree);
     const bush = isBush(tree);
+    const snowCover = this.resolveSnowCover(tree, season);
     const logicalSize = Math.ceil(bucket * (bush ? 2.4 : 2.45));
     const tex = this.scene.textures.createCanvas(
       key,
@@ -87,14 +103,21 @@ export class TreeTextureFactory {
       ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
       ctx.translate(logicalSize / 2, logicalSize / 2);
       const seed =
-        1041 + bucket * 37 + (VARIANT_INDEX[tree.variant] ?? 0) * 977;
+        1041 +
+        bucket * 37 +
+        (VARIANT_INDEX[tree.variant] ?? 0) * 977 +
+        (season === 'winter_snow' ? SNOW_COVER_INDEX[snowCover] * 313 : 0);
       if (bush) {
-        renderBushCanopy(ctx, bucket, tree.variant, seed, { season });
+        renderBushCanopy(ctx, bucket, tree.variant, seed, {
+          season,
+          snowCover,
+        });
       } else {
         renderPineCanopy(ctx, bucket, tree.variant, seed, {
           season,
           winterBare: tree.winterBare,
           trunkRadius: this.resolveTrunkBucket(tree.trunkRadius),
+          snowCover,
         });
       }
       ctx.restore();
@@ -193,11 +216,13 @@ export class TreeTextureFactory {
    */
   getLodKey(tree: ZoneTreeDef, season: TreeSeasonId): string {
     const bucket = this.resolveCanopyBucket(tree);
+    const snowSuffix =
+      season === 'winter_snow' ? `-${this.resolveSnowCover(tree, season)}` : '';
     if (isBush(tree)) {
-      return `strandkin-bush-lod-${tree.variant}-${bucket}-${season}`;
+      return `strandkin-bush-lod-${tree.variant}-${bucket}-${season}${snowSuffix}`;
     }
     const bare = isBareSeason(season, tree.winterBare) ? 'bare' : 'full';
-    return `strandkin-tree-lod-${tree.variant}-${bucket}-${season}-${bare}`;
+    return `strandkin-tree-lod-${tree.variant}-${bucket}-${season}-${bare}${snowSuffix}`;
   }
 
   ensureLod(tree: ZoneTreeDef, season: TreeSeasonId): string {
@@ -205,6 +230,7 @@ export class TreeTextureFactory {
     if (this.scene.textures.exists(key)) return key;
 
     const bucket = this.resolveCanopyBucket(tree);
+    const snowCover = this.resolveSnowCover(tree, season);
     const logicalSize = Math.ceil(bucket * 2.1);
     const tex = this.scene.textures.createCanvas(
       key,
@@ -223,7 +249,12 @@ export class TreeTextureFactory {
       ctx.save();
       ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
       ctx.translate(logicalSize / 2, logicalSize / 2);
-      ctx.fillStyle = palette.mid;
+      ctx.fillStyle =
+        season === 'winter_snow' && snowCover === 'full'
+          ? '#D0E0ED'
+          : season === 'winter_snow' && snowCover === 'almost_full'
+            ? '#B4C7D7'
+            : palette.mid;
       ctx.beginPath();
       ctx.arc(0, 0, bucket, 0, Math.PI * 2);
       ctx.fill();

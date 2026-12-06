@@ -1,4 +1,6 @@
 import {
+  BodyWeightLevelId,
+  ConditioningLevelId,
   ContentRegistry,
   ContentValidationErrorPayload,
   LocalizedText,
@@ -31,9 +33,12 @@ export interface WorldStateUpdatedEvent {
   speedMultiplier: number;
   sidewaysAngle: number | null;
   stamina: number;
+  staminaDrainRate: number;
   movementMode: MovementModeId;
   exhausted: boolean;
   carryLoadRatio: number;
+  conditioningLevel: ConditioningLevelId;
+  bodyWeightLevel: BodyWeightLevelId;
 }
 
 export interface DebugLayerVisibility {
@@ -102,6 +107,8 @@ export interface GameEventMap {
   'world:pathMapToggleRequested': { visible: boolean };
   'world:debugVisibilityChangeRequested': { visibility: Partial<DebugLayerVisibility> };
   'world:carryLoadChangeRequested': { ratio: number };
+  'world:conditioningChangeRequested': { level: ConditioningLevelId };
+  'world:bodyWeightChangeRequested': { level: BodyWeightLevelId };
   'save:requested': { slotIndex: number };
   'save:completed': {
     slotIndex: number;

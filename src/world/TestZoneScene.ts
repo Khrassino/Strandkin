@@ -12,6 +12,7 @@ import {
   ZoneDef,
 } from '../game/dataValidator';
 import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
+import { isMovementModeEnabled } from '../game/movement';
 import { PROP_SPRITE_SHEET_PATH } from '../game/propSprites';
 import type { TerrainWorld } from '../game/terrain/terrainWorld';
 import { PROP_SHEET_TEXTURE_KEY } from './PropTextureFactory';
@@ -354,6 +355,11 @@ export class TestZoneScene extends Phaser.Scene {
       const aimWorldX = Number.isFinite(worldPt?.x) ? worldPt.x : this.currentX;
       const aimWorldY = Number.isFinite(worldPt?.y) ? worldPt.y : this.currentY + 80;
 
+      const movementCatalog = this.cfg.terrain.getCatalogs()?.movement;
+      const intenseEnabled = movementCatalog
+        ? isMovementModeEnabled('intenseRun', movementCatalog)
+        : true;
+
       this.cfg.bus.emit('world:input', {
         moveX,
         moveY,
@@ -361,7 +367,8 @@ export class TestZoneScene extends Phaser.Scene {
         aimWorldY,
         dt,
         run: this.keys.SHIFT.isDown,
-        intense: this.keys.SHIFT.isDown && this.keys.SPACE.isDown,
+        intense:
+          intenseEnabled && this.keys.SHIFT.isDown && this.keys.SPACE.isDown,
       });
     }
 

@@ -7,6 +7,7 @@ import type {
 } from '../dataValidator';
 import { hash32, mulberry32 } from '../terrain/rng';
 import type { TerrainChunk } from '../terrain/terrainTypes';
+import { sampleTreeSnowCover } from '../treeRenderer';
 import { forEachHexCellInRect } from './hexLattice';
 import {
   baseDensityAt,
@@ -195,6 +196,7 @@ export function generateVegetationForChunk(
     const treeSeed = Math.floor(random() * 1_000_000_000);
     const rotation = random() * Math.PI * 2;
     const winterBare = random() < vegetation.tree.winterBareChance;
+    const snowCover = sampleTreeSnowCover(random());
 
     trees.push({
       id: `gen_${chunk.cx}_${chunk.cy}_t_${cell.col}_${cell.row}`,
@@ -208,6 +210,7 @@ export function generateVegetationForChunk(
       seed: treeSeed,
       rotation,
       winterBare,
+      snowCover,
       kind: 'tree',
       blocksMovement: true,
       densityRank,
@@ -266,6 +269,8 @@ export function generateVegetationForChunk(
         Math.floor(random() * vegetation.tree.variants.length)
       ];
 
+    const snowCover = sampleTreeSnowCover(random());
+
     trees.push({
       id: `gen_${chunk.cx}_${chunk.cy}_b_${cell.col}_${cell.row}`,
       variant,
@@ -278,6 +283,7 @@ export function generateVegetationForChunk(
       seed: Math.floor(random() * 1_000_000_000),
       rotation: random() * Math.PI * 2,
       winterBare: false,
+      snowCover,
       kind: 'bush',
       blocksMovement: vegetation.bush.blocksMovement,
       densityRank,

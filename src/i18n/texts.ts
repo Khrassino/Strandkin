@@ -254,6 +254,18 @@ export interface LocaleTexts {
     staminaLabel: string;
     exhaustedLabel: string;
     carryLoadLabel: string;
+    conditioningLabel: string;
+    conditioningLevelPrefix: string;
+    bodyWeightLabel: string;
+    runSpeedLabel: string;
+    weightBaseSpeedLabel: string;
+    staminaDrainLabel: string;
+    staminaRegenLabel: string;
+    debugTabs: {
+      physique: string;
+      world: string;
+      metrics: string;
+    };
     movementModes: {
       idle: string;
       walk: string;
@@ -636,6 +648,18 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       staminaLabel: 'Vigor',
       exhaustedLabel: 'Esgotado',
       carryLoadLabel: 'Carga',
+      conditioningLabel: 'Condicionamento',
+      conditioningLevelPrefix: 'Nível',
+      bodyWeightLabel: 'Peso',
+      runSpeedLabel: 'Vel. corrida',
+      weightBaseSpeedLabel: 'Base peso',
+      staminaDrainLabel: 'Custo corrida',
+      staminaRegenLabel: 'Recup. parado / andando',
+      debugTabs: {
+        physique: 'Físico',
+        world: 'Mundo',
+        metrics: 'Métricas',
+      },
       movementModes: {
         idle: 'Parado',
         walk: 'Caminhada',
@@ -1016,6 +1040,18 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       staminaLabel: 'Stamina',
       exhaustedLabel: 'Exhausted',
       carryLoadLabel: 'Load',
+      conditioningLabel: 'Conditioning',
+      conditioningLevelPrefix: 'Level',
+      bodyWeightLabel: 'Weight',
+      runSpeedLabel: 'Run speed',
+      weightBaseSpeedLabel: 'Weight base',
+      staminaDrainLabel: 'Run drain',
+      staminaRegenLabel: 'Regen idle / walk',
+      debugTabs: {
+        physique: 'Physique',
+        world: 'World',
+        metrics: 'Metrics',
+      },
       movementModes: {
         idle: 'Idle',
         walk: 'Walk',
