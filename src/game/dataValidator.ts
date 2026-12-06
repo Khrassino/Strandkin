@@ -1797,6 +1797,8 @@ export interface VegetationCatalog {
     canopyDiameterM: RangeDef;
     /** Maximum permitted visual canopy overlap, in metres. */
     canopyOverlapToleranceM?: number;
+    /** Minimum center spacing as a fraction of summed canopy radii for different-sized trees. */
+    canopySpacingFactor?: number;
     trunkRadiusM: number;
     trunkVisualDiameterM: number;
     winterBareChance: number;
@@ -2014,6 +2016,12 @@ export function validateVegetationCatalog(
   if (canopyOverlapToleranceM < 0 || canopyOverlapToleranceM > 0.5) {
     throw new ContentValidationError(file, 'tree.canopyOverlapToleranceM', 'Must be between 0 and 0.5 metres.');
   }
+  const canopySpacingFactor = treeRaw.canopySpacingFactor === undefined
+    ? 0.9
+    : assertFiniteNumber(file, 'tree.canopySpacingFactor', treeRaw.canopySpacingFactor);
+  if (canopySpacingFactor < 0.75 || canopySpacingFactor > 1) {
+    throw new ContentValidationError(file, 'tree.canopySpacingFactor', 'Must be between 0.75 and 1.');
+  }
   const trunkRadiusM = assertPositiveNumber(
     file,
     'tree.trunkRadiusM',
@@ -2125,6 +2133,7 @@ export function validateVegetationCatalog(
     tree: {
       canopyDiameterM,
       canopyOverlapToleranceM,
+      canopySpacingFactor,
       trunkRadiusM,
       trunkVisualDiameterM,
       winterBareChance,
