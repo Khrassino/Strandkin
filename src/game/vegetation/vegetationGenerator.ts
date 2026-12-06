@@ -161,7 +161,16 @@ export function generateVegetationForChunk(
     if (isInsideWater(collision, cell.x, cell.y, trunkRadiusPx + 8)) return;
     for (const authored of nearbyAuthoredTrees) {
       if (authored.trunkRadius > 0 && Math.hypot(cell.x - authored.x, cell.y - authored.y) < trunkRadiusPx + authored.trunkRadius + minAuthoredGapPx) return;
-      if (authored.canopyRadius > 0 && Math.hypot(cell.x - authored.x, cell.y - authored.y) < canopyRadius + authored.canopyRadius - canopyOverlapTolerancePx) return;
+      const authoredCanopyRadius = authored.canopyRadius;
+      const authoredCanopyDiameter = authored.canopyDiameter ?? authoredCanopyRadius * 2;
+      // Preserve hand-authored layout as the winner only for equivalent-sized
+      // crowns; different-sized crowns may overlap and are layered by size.
+      if (
+        authoredCanopyRadius > 0 &&
+        Math.abs(authoredCanopyDiameter - canopyDiameter) <= metersToPixels(0.25, ppm) &&
+        Math.hypot(cell.x - authored.x, cell.y - authored.y) <
+          canopyRadius + authoredCanopyRadius - canopyOverlapTolerancePx
+      ) return;
     }
 
     const localScaleAt = densityMultiplierAt
