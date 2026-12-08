@@ -1165,13 +1165,23 @@ export class InteractionSystem {
       };
     }
 
+    const maxStack = item.stackable
+      ? Math.max(1, Math.floor(item.maxStack ?? Number.MAX_SAFE_INTEGER))
+      : 1;
+    let remaining = amount;
+
     if (item.stackable) {
-      const compatible = obj.state.contents.find(
-        (entry) => entry.itemId === item.itemId && entry.stackable
-      );
-      if (compatible) {
-        compatible.quantity += amount;
+      for (const compatible of obj.state.contents) {
+        if (remaining <= 0) break;
+        if (compatible.itemId !== item.itemId || !compatible.stackable) continue;
+        const space = Math.max(0, maxStack - compatible.quantity);
+        if (space <= 0) continue;
+        const accepted = Math.min(space, remaining);
+        compatible.quantity += accepted;
         compatible.discovered = true;
+        remaining -= accepted;
+      }
+      if (remaining <= 0) {
         return { ok: true, objectId, depositedQuantity: amount };
       }
     }
