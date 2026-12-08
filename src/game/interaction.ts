@@ -1190,25 +1190,34 @@ export class InteractionSystem {
     const baseId =
       item.preferredInstanceId ??
       `${objectId}__deposit_${this.depositSequence}_${item.itemId}`;
-    let instanceId = baseId;
-    let suffix = 2;
-    while (obj.state.contents.some((entry) => entry.instanceId === instanceId)) {
-      instanceId = `${baseId}~${suffix}`;
-      suffix += 1;
-    }
+    let chunk = 0;
+    while (remaining > 0) {
+      const chunkQuantity = item.stackable
+        ? Math.min(maxStack, remaining)
+        : remaining;
+      const preferredId = chunk === 0 ? baseId : `${baseId}~${chunk + 1}`;
+      let instanceId = preferredId;
+      let suffix = 2;
+      while (obj.state.contents.some((entry) => entry.instanceId === instanceId)) {
+        instanceId = `${preferredId}~${suffix}`;
+        suffix += 1;
+      }
 
-    obj.state.contents.push({
-      instanceId,
-      itemId: item.itemId,
-      category: item.category,
-      name: { ...item.name },
-      description: { ...item.description },
-      quantity: amount,
-      unitWeightKg: item.unitWeightKg,
-      stackable: item.stackable,
-      discovered: true,
-      revealTimeSec: 0,
-    });
+      obj.state.contents.push({
+        instanceId,
+        itemId: item.itemId,
+        category: item.category,
+        name: { ...item.name },
+        description: { ...item.description },
+        quantity: chunkQuantity,
+        unitWeightKg: item.unitWeightKg,
+        stackable: item.stackable,
+        discovered: true,
+        revealTimeSec: 0,
+      });
+      remaining -= chunkQuantity;
+      chunk += 1;
+    }
 
     return { ok: true, objectId, depositedQuantity: amount };
   }
