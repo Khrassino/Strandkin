@@ -18,8 +18,13 @@ import {
   resolveModeEffectiveBaseSpeedKmh,
   resolveStaminaDrainMultiplier,
 } from '../game/movement';
+import {
+  InteractionHudSnapshot,
+  InventoryTransferPayload,
+} from '../game/interaction';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
+import { InteractionPanel } from './InteractionPanel';
 
 type DebugPanelTabId = 'physique' | 'world' | 'metrics';
 
@@ -37,6 +42,8 @@ interface WorldHudProps {
   savedFeedbackSlot: number | null;
   showControlHints: boolean;
   debugVisible: boolean;
+  interactionSnapshot: InteractionHudSnapshot;
+  interactionFeedback: InventoryTransferPayload | null;
   bus: GameEventBus;
   onTogglePause: () => void;
 }
@@ -55,6 +62,8 @@ export function WorldHud({
   savedFeedbackSlot,
   showControlHints,
   debugVisible,
+  interactionSnapshot,
+  interactionFeedback,
   bus,
   onTogglePause,
 }: WorldHudProps) {
@@ -259,6 +268,18 @@ export function WorldHud({
           )}
         </div>
       </div>
+
+      {/* Contextual Object Interaction Panel */}
+      {!paused && (
+        <InteractionPanel
+          texts={texts}
+          locale={locale}
+          snapshot={interactionSnapshot}
+          feedbackTransfer={interactionFeedback}
+          pixelsPerMeter={registry.movement.scale.pixelsPerMeter}
+          bus={bus}
+        />
+      )}
 
       {/* Bottom-Left Controls Hint */}
       {showControlHints && !paused && (

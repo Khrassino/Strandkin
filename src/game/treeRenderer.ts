@@ -1,4 +1,9 @@
-import { TreeSeasonId, TreeSnowCover, TreeVariantId } from './dataValidator';
+import {
+  type ShrubSpeciesId,
+  TreeSeasonId,
+  TreeSnowCover,
+  TreeVariantId,
+} from './dataValidator';
 
 export interface TreeVariantPalette {
   deepShadow: string;
@@ -26,6 +31,7 @@ export interface RenderTreeCanopyOptions {
   winterBare?: boolean;
   trunkRadius?: number;
   snowCover?: TreeSnowCover;
+  species?: ShrubSpeciesId;
 }
 
 export function sampleTreeSnowCover(u: number): TreeSnowCover {
@@ -1049,9 +1055,9 @@ interface BoughTip {
 
 /**
  * Generates an organic conifer bough tier with 4 control points per bough:
- * [valley, leftShoulder, tip, rightShoulder]. When traced with quadratic curves,
- * each bough forms a rounded, naturally tapering spruce/pine frond rather than
- * chaotic polygonal spikes.
+ * [valley, leftShoulder, tip, rightShoulder]. Uses gentle valleys and wide shoulders
+ * so tracing midpoints produces rounded, layered boreal spruce/pine boughs rather
+ * than sharp star-spikes.
  */
 function buildPineTierGeometry(
   tierRadius: number,
@@ -1066,33 +1072,33 @@ function buildPineTierGeometry(
   const baseOffset = rng() * step;
 
   for (let i = 0; i < boughCount; i++) {
-    const angle = baseOffset + i * step + (rng() - 0.5) * step * 0.2;
-    const tipR = tierRadius * (0.9 + rng() * 0.14) * (1 - thinFactor * (rng() * 0.1));
+    const angle = baseOffset + i * step + (rng() - 0.5) * step * 0.14;
+    const tipR = tierRadius * (0.93 + rng() * 0.09) * (1 - thinFactor * (rng() * 0.08));
     const valleyDepth =
-      (0.68 + rng() * 0.1) * (1 - (jaggedness - 0.95) * 0.12 - thinFactor * 0.1);
-    const valleyAngle = angle - step * (0.48 + (rng() - 0.5) * 0.05);
-    const shoulderRadius = tipR * (0.86 + rng() * 0.06);
+      (0.8 + rng() * 0.07) * (1 - (jaggedness - 0.96) * 0.06 - thinFactor * 0.08);
+    const valleyAngle = angle - step * (0.49 + (rng() - 0.5) * 0.04);
+    const shoulderRadius = tipR * (0.95 + rng() * 0.04);
 
-    // 0: inner valley between adjacent boughs
+    // 0: soft inner cleft between adjacent boughs
     points.push({
       x: Math.cos(valleyAngle) * tierRadius * valleyDepth,
       y: Math.sin(valleyAngle) * tierRadius * valleyDepth,
     });
-    // 1: left bough shoulder control point
+    // 1: left rounded bough lobe
     points.push({
-      x: Math.cos(angle - step * 0.23) * shoulderRadius,
-      y: Math.sin(angle - step * 0.23) * shoulderRadius,
+      x: Math.cos(angle - step * 0.24) * shoulderRadius,
+      y: Math.sin(angle - step * 0.24) * shoulderRadius,
     });
-    // 2: tapering conifer frond apex
+    // 2: rounded outer bough crown
     points.push({
       x: Math.cos(angle) * tipR,
       y: Math.sin(angle) * tipR,
     });
     tips.push({ angle, radius: tipR });
-    // 3: right bough shoulder control point
+    // 3: right rounded bough lobe
     points.push({
-      x: Math.cos(angle + step * 0.23) * shoulderRadius,
-      y: Math.sin(angle + step * 0.23) * shoulderRadius,
+      x: Math.cos(angle + step * 0.24) * shoulderRadius,
+      y: Math.sin(angle + step * 0.24) * shoulderRadius,
     });
   }
 
@@ -1101,25 +1107,15 @@ function buildPineTierGeometry(
 
 function tracePolygonPath(ctx: CanvasRenderingContext2D, points: FrondPoint[]): void {
   if (points.length === 0) return;
-  if (points.length % 4 === 0) {
-    ctx.beginPath();
-    ctx.moveTo(points[0].x, points[0].y);
-    for (let i = 0; i < points.length; i += 4) {
-      const leftCtrl = points[i + 1];
-      const tip = points[i + 2];
-      const rightCtrl = points[i + 3];
-      const nextValley = points[(i + 4) % points.length];
-      ctx.quadraticCurveTo(leftCtrl.x, leftCtrl.y, tip.x, tip.y);
-      ctx.quadraticCurveTo(rightCtrl.x, rightCtrl.y, nextValley.x, nextValley.y);
-    }
-    ctx.closePath();
-    return;
-  }
-
+  const n = points.length;
   ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
-  for (let i = 1; i < points.length; i++) {
-    ctx.lineTo(points[i].x, points[i].y);
+  const startMidX = (points[n - 1].x + points[0].x) * 0.5;
+  const startMidY = (points[n - 1].y + points[0].y) * 0.5;
+  ctx.moveTo(startMidX, startMidY);
+  for (let i = 0; i < n; i++) {
+    const curr = points[i];
+    const next = points[(i + 1) % n];
+    ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
   }
   ctx.closePath();
 }
@@ -1736,10 +1732,164 @@ export function renderBushGroundShadow(
   ctx.restore();
 }
 
+interface ShrubStylePalette {
+  shadow: string;
+  mid: string;
+  light: string;
+  highlight: string;
+  ink: string;
+  berryColor?: string;
+}
+
+function resolveShrubPalette(
+  species: ShrubSpeciesId | undefined,
+  season: TreeSeasonId,
+  fallback: TreeVariantPalette
+): ShrubStylePalette {
+  const winter = season === 'winter' || season === 'winter_snow';
+  const autumn = season === 'autumn';
+  const spring = season === 'spring';
+
+  if (species === 'dwarf_birch') {
+    if (autumn) {
+      return {
+        shadow: '#54351A',
+        mid: '#7C4D21',
+        light: '#A56A2B',
+        highlight: '#C28436',
+        ink: '#17110B',
+      };
+    }
+    if (winter) {
+      return {
+        shadow: '#362B20',
+        mid: '#4C3D2D',
+        light: '#624F3A',
+        highlight: '#78624A',
+        ink: '#120E0B',
+      };
+    }
+    return {
+      shadow: '#273D1E',
+      mid: spring ? '#41632D' : '#385427',
+      light: spring ? '#5B803C' : '#4E6E35',
+      highlight: spring ? '#789E4E' : '#658845',
+      ink: '#0F150C',
+    };
+  }
+
+  if (species === 'willow') {
+    if (autumn) {
+      return {
+        shadow: '#3B3F22',
+        mid: '#585C31',
+        light: '#767840',
+        highlight: '#929152',
+        ink: '#14150E',
+      };
+    }
+    if (winter) {
+      return {
+        shadow: '#2A332D',
+        mid: '#3B463E',
+        light: '#505C52',
+        highlight: '#687469',
+        ink: '#0E1210',
+      };
+    }
+    return {
+      shadow: '#1E3629',
+      mid: '#2E503D',
+      light: '#446E55',
+      highlight: '#5E8A6E',
+      ink: '#0B130F',
+    };
+  }
+
+  if (species === 'juniper') {
+    return {
+      shadow: winter ? '#182422' : '#142622',
+      mid: winter ? '#263834' : '#213B34',
+      light: winter ? '#384F4A' : '#315349',
+      highlight: winter ? '#4B6660' : '#436B5E',
+      ink: '#09100E',
+      berryColor: autumn || season === 'summer' ? '#36516E' : undefined,
+    };
+  }
+
+  if (species === 'bilberry') {
+    if (autumn) {
+      return {
+        shadow: '#4A1F1B',
+        mid: '#6D2C24',
+        light: '#8E3E31',
+        highlight: '#AB5442',
+        ink: '#1A0D0B',
+        berryColor: '#25324E',
+      };
+    }
+    if (winter) {
+      return {
+        shadow: '#2B241E',
+        mid: '#3B3229',
+        light: '#4E4337',
+        highlight: '#615446',
+        ink: '#100E0C',
+      };
+    }
+    return {
+      shadow: '#1D331B',
+      mid: '#2F4F2B',
+      light: '#446B3C',
+      highlight: '#5C8550',
+      ink: '#0C140B',
+      berryColor: season === 'summer' ? '#25324E' : undefined,
+    };
+  }
+
+  if (species === 'cranberry') {
+    if (autumn) {
+      return {
+        shadow: '#431819',
+        mid: '#612324',
+        light: '#7F3232',
+        highlight: '#9C4646',
+        ink: '#170B0B',
+        berryColor: '#9C2729',
+      };
+    }
+    if (winter) {
+      return {
+        shadow: '#2A211F',
+        mid: '#3A2E2B',
+        light: '#4C3E39',
+        highlight: '#5E4E48',
+        ink: '#110D0C',
+      };
+    }
+    return {
+      shadow: '#22331E',
+      mid: '#344C2D',
+      light: '#48663D',
+      highlight: '#5E804F',
+      ink: '#0E140C',
+      berryColor: season === 'summer' ? '#9C2729' : undefined,
+    };
+  }
+
+  return {
+    shadow: fallback.shadow,
+    mid: fallback.mid,
+    light: fallback.light,
+    highlight: fallback.tipHighlight,
+    ink: fallback.ink,
+  };
+}
+
 /**
- * Renders a procedural top-down multi-lobed bush silhouette (no sprites/images)
- * supporting all 5 seasons with distinct shrub foliage, autumn tones, winter twigs,
- * and snow drifts. Expects ctx centered at (0, 0).
+ * Renders a procedural top-down multi-lobed bush or berry ground-cover silhouette
+ * supporting all 5 seasons and 5 boreal shrub species (`dwarf_birch`, `willow`,
+ * `juniper`, `bilberry`, `cranberry`). Expects ctx centered at (0, 0).
  */
 export function renderBushCanopy(
   ctx: CanvasRenderingContext2D,
@@ -1749,16 +1899,19 @@ export function renderBushCanopy(
   options: RenderTreeCanopyOptions = {}
 ): void {
   const season: TreeSeasonId = options.season ?? 'summer';
-  const palette = SEASONAL_TREE_PALETTES[season][variant];
+  const species = options.species;
+  const fallbackPalette = SEASONAL_TREE_PALETTES[season][variant];
+  const palette = resolveShrubPalette(species, season, fallbackPalette);
   const snowCover: TreeSnowCover = options.snowCover ?? 'partial';
   const isWinter = season === 'winter' || season === 'winter_snow';
   const isSnowy = season === 'winter_snow';
   const fullSnowBush = isSnowy && snowCover === 'full';
+  const isGroundCarpet = species === 'bilberry' || species === 'cranberry';
   const rng = mulberry32(seed * 73 + 19);
 
   ctx.save();
 
-  const lobeCount = bushRadius >= 30 ? 8 : 6;
+  const lobeCount = isGroundCarpet ? 9 : bushRadius >= 30 ? 8 : 6;
   const step = (Math.PI * 2) / lobeCount;
   const baseRot = rng() * Math.PI * 2;
   const lobeData: Array<{
@@ -1770,8 +1923,11 @@ export function renderBushCanopy(
 
   for (let i = 0; i < lobeCount; i++) {
     const angle = baseRot + i * step + (rng() - 0.5) * step * 0.34;
-    const dist = bushRadius * (0.42 + rng() * 0.16);
-    const r = bushRadius * (0.44 + rng() * 0.12) * (isWinter && !fullSnowBush ? 0.88 : 1);
+    const dist = bushRadius * ((isGroundCarpet ? 0.48 : 0.42) + rng() * 0.16);
+    const r =
+      bushRadius *
+      ((isGroundCarpet ? 0.38 : 0.44) + rng() * 0.12) *
+      (isWinter && !fullSnowBush ? 0.88 : 1);
     lobeData.push({
       angle,
       cx: Math.cos(angle) * dist,
@@ -1781,10 +1937,10 @@ export function renderBushCanopy(
   }
 
   // Winter exposed shrub twigs underneath upper leaf clusters (omitted when fully snowed under)
-  if (!fullSnowBush && (isWinter || season === 'autumn')) {
+  if (!fullSnowBush && !isGroundCarpet && (isWinter || season === 'autumn')) {
     const twigCount = snowCover === 'almost_full' && isSnowy ? 3 : isWinter ? 6 : 3;
-    ctx.strokeStyle = '#3B2D22';
-    ctx.lineWidth = Math.max(1.1, bushRadius * 0.055);
+    ctx.strokeStyle = species === 'dwarf_birch' ? '#584B40' : '#3B2D22';
+    ctx.lineWidth = Math.max(1.1, bushRadius * 0.052);
     ctx.lineCap = 'round';
     for (let t = 0; t < twigCount; t++) {
       const a = baseRot + (t / twigCount) * Math.PI * 2 + (rng() - 0.5) * 0.4;
@@ -1797,7 +1953,6 @@ export function renderBushCanopy(
   }
 
   if (fullSnowBush) {
-    // 100% snow-covered rounded bush mound
     for (const lobe of lobeData) {
       const lobeGrad = ctx.createRadialGradient(
         lobe.cx - lobe.r * 0.2,
@@ -1814,12 +1969,12 @@ export function renderBushCanopy(
       ctx.arc(lobe.cx, lobe.cy, lobe.r, 0, Math.PI * 2);
       ctx.fillStyle = lobeGrad;
       ctx.fill();
-      ctx.lineWidth = Math.max(1.05, bushRadius * 0.044);
+      ctx.lineWidth = Math.max(1.05, bushRadius * 0.04);
       ctx.strokeStyle = '#0F1922';
       ctx.stroke();
     }
 
-    const moundR = bushRadius * 0.74;
+    const moundR = bushRadius * 0.72;
     const moundGrad = ctx.createRadialGradient(
       -moundR * 0.2,
       -moundR * 0.22,
@@ -1843,19 +1998,23 @@ export function renderBushCanopy(
     return;
   }
 
-  // Outer inked leafy lobes
+  // Outer inked leafy lobes (willow renders slightly elongated feathery tufts)
   for (const lobe of lobeData) {
     ctx.beginPath();
-    ctx.arc(lobe.cx, lobe.cy, lobe.r, 0, Math.PI * 2);
+    if (species === 'willow') {
+      ctx.ellipse(lobe.cx, lobe.cy, lobe.r * 1.12, lobe.r * 0.78, lobe.angle, 0, Math.PI * 2);
+    } else {
+      ctx.arc(lobe.cx, lobe.cy, lobe.r, 0, Math.PI * 2);
+    }
     ctx.fillStyle = palette.shadow;
     ctx.fill();
-    ctx.lineWidth = Math.max(1.1, bushRadius * 0.048);
-    ctx.strokeStyle = palette.ink;
+    ctx.lineWidth = Math.max(0.95, bushRadius * (isGroundCarpet ? 0.036 : 0.046));
+    ctx.strokeStyle = hexToRgba(palette.ink, isGroundCarpet ? 0.65 : 0.85);
     ctx.stroke();
   }
 
   // Inner mid-tone shrub body
-  const coreR = bushRadius * (isWinter ? 0.66 : 0.72);
+  const coreR = bushRadius * (isGroundCarpet ? 0.62 : isWinter ? 0.66 : 0.72);
   const coreGrad = ctx.createRadialGradient(
     -coreR * 0.18,
     -coreR * 0.18,
@@ -1879,24 +2038,41 @@ export function renderBushCanopy(
     const lobe = lobeData[i % lobeData.length];
     const tx = lobe.cx * 0.62 - bushRadius * 0.04;
     const ty = lobe.cy * 0.62 - bushRadius * 0.06;
-    const tr = lobe.r * 0.56;
+    const tr = lobe.r * 0.54;
     ctx.beginPath();
     ctx.arc(tx, ty, tr, 0, Math.PI * 2);
     ctx.fillStyle = hexToRgba(
-      season === 'spring' || i % 2 === 0 ? palette.tipHighlight : palette.light,
-      season === 'spring' ? 0.68 : 0.54
+      season === 'spring' || i % 2 === 0 ? palette.highlight : palette.light,
+      season === 'spring' ? 0.66 : 0.54
     );
     ctx.fill();
   }
 
-  // Subtle central crown cluster
-  ctx.beginPath();
-  ctx.arc(-bushRadius * 0.05, -bushRadius * 0.05, bushRadius * 0.34, 0, Math.PI * 2);
-  ctx.fillStyle = hexToRgba(palette.tipHighlight, isWinter ? 0.42 : 0.62);
-  ctx.fill();
-  ctx.lineWidth = Math.max(0.85, bushRadius * 0.036);
-  ctx.strokeStyle = hexToRgba(palette.ink, 0.65);
-  ctx.stroke();
+  // Subtle central crown cluster (more open on ground-carpet berry mats)
+  if (!isGroundCarpet) {
+    ctx.beginPath();
+    ctx.arc(-bushRadius * 0.05, -bushRadius * 0.05, bushRadius * 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = hexToRgba(palette.highlight, isWinter ? 0.42 : 0.62);
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.85, bushRadius * 0.036);
+    ctx.strokeStyle = hexToRgba(palette.ink, 0.62);
+    ctx.stroke();
+  }
+
+  // Sparse berries on bilberry, cranberry, and juniper shrubs
+  if (palette.berryColor) {
+    const berryCount = isGroundCarpet ? 9 : 6;
+    ctx.fillStyle = palette.berryColor;
+    for (let b = 0; b < berryCount; b++) {
+      const ba = baseRot + b * 2.1 + rng() * 0.7;
+      const br = bushRadius * (0.18 + rng() * 0.56);
+      const bx = Math.cos(ba) * br;
+      const by = Math.sin(ba) * br;
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(1.25, bushRadius * 0.055), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   // Snow patches clinging to upper shrub lobes
   if (isSnowy) {

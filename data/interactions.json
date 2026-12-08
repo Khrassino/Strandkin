@@ -1,0 +1,618 @@
+{
+  "defaults": {
+    "pickupRangePx": 84,
+    "containerRangePx": 96,
+    "examinableRangePx": 116,
+    "facingTiebreakEpsilonPx": 14,
+    "search": {
+      "baseInspectSec": 1.1,
+      "defaultItemRevealSec": 1.0,
+      "emptyContainerSearchSec": 1.6,
+      "minSearchSec": 1.2,
+      "pauseOnOutOfRange": true,
+      "pauseOnClose": true
+    }
+  },
+  "items": {
+    "water_bottle": {
+      "category": "water",
+      "name": {
+        "pt-BR": "Garrafa de água mineral",
+        "en": "Bottled mineral water"
+      },
+      "description": {
+        "pt-BR": "Garrafa plástica ainda lacrada, recuperada da bagagem de cabine.",
+        "en": "Sealed plastic bottle salvaged from cabin luggage."
+      },
+      "weightKg": 0.55,
+      "stackable": true,
+      "searchRevealSec": 0.95
+    },
+    "metal_canteen": {
+      "category": "water",
+      "name": {
+        "pt-BR": "Cantil metálico",
+        "en": "Metal canteen"
+      },
+      "description": {
+        "pt-BR": "Cantil de alumínio amassado com tampa rosqueada e água limpa pela metade.",
+        "en": "Dented aluminum canteen with screw cap, half full of clean water."
+      },
+      "weightKg": 0.45,
+      "stackable": false,
+      "searchRevealSec": 1.15
+    },
+    "protein_ration": {
+      "category": "food",
+      "name": {
+        "pt-BR": "Ração seca de voo",
+        "en": "Dry flight ration"
+      },
+      "description": {
+        "pt-BR": "Pacote compacto de biscoitos densos e castanhas embalado a vácuo.",
+        "en": "Vacuum-packed pouch of dense crackers and mixed nuts."
+      },
+      "weightKg": 0.28,
+      "stackable": true,
+      "searchRevealSec": 0.9
+    },
+    "canned_beans": {
+      "category": "food",
+      "name": {
+        "pt-BR": "Conserva de feijão",
+        "en": "Canned beans"
+      },
+      "description": {
+        "pt-BR": "Lata amassada sem ferrugem interna, pronta para consumo frio ou aquecido.",
+        "en": "Dented tin with intact seal, edible cold or heated over coals."
+      },
+      "weightKg": 0.42,
+      "stackable": true,
+      "searchRevealSec": 1.25
+    },
+    "bandage_roll": {
+      "category": "medical",
+      "name": {
+        "pt-BR": "Rolo de atadura",
+        "en": "Bandage roll"
+      },
+      "description": {
+        "pt-BR": "Gaze estéril comprimida para conter sangramentos e proteger cortes.",
+        "en": "Compressed sterile gauze for dressing cuts and controlling bleeding."
+      },
+      "weightKg": 0.12,
+      "stackable": true,
+      "searchRevealSec": 0.75
+    },
+    "first_aid_pouch": {
+      "category": "medical",
+      "name": {
+        "pt-BR": "Estojo de primeiros socorros",
+        "en": "First-aid pouch"
+      },
+      "description": {
+        "pt-BR": "Bolsa compacta de nylon vermelho com antisséptico, esparadrapo e compressas.",
+        "en": "Compact red nylon pouch containing antiseptic wipes, tape, and pads."
+      },
+      "weightKg": 0.6,
+      "stackable": false,
+      "searchRevealSec": 1.4
+    },
+    "thermal_blanket": {
+      "category": "material",
+      "name": {
+        "pt-BR": "Manta térmica de alumínio",
+        "en": "Emergency thermal blanket"
+      },
+      "description": {
+        "pt-BR": "Folha metalizada leve que retém o calor corporal contra vento e umidade.",
+        "en": "Lightweight foil sheet that retains body heat against wind and damp."
+      },
+      "weightKg": 0.08,
+      "stackable": true,
+      "searchRevealSec": 0.8
+    },
+    "pocket_flashlight": {
+      "category": "light",
+      "name": {
+        "pt-BR": "Lanterna de bolso",
+        "en": "Pocket flashlight"
+      },
+      "description": {
+        "pt-BR": "Corpo anodizado riscado com bateria funcional de curta duração.",
+        "en": "Scuffed anodized pocket torch with remaining battery charge."
+      },
+      "weightKg": 0.22,
+      "stackable": false,
+      "searchRevealSec": 1.15
+    },
+    "waterproof_matches": {
+      "category": "fuel",
+      "name": {
+        "pt-BR": "Fósforos impermeáveis",
+        "en": "Waterproof matches"
+      },
+      "description": {
+        "pt-BR": "Tubo vedado contendo palitos parafinados e lixa protegida.",
+        "en": "Sealed cylinder holding wax-coated matches and dry striker strip."
+      },
+      "weightKg": 0.07,
+      "stackable": true,
+      "searchRevealSec": 0.85
+    },
+    "folding_knife": {
+      "category": "tool",
+      "name": {
+        "pt-BR": "Canivete dobrável",
+        "en": "Folding knife"
+      },
+      "description": {
+        "pt-BR": "Lâmina simples de aço carbono com trava firme para cortes e improviso.",
+        "en": "Plain carbon-steel folding blade with a solid lock for camp utility."
+      },
+      "weightKg": 0.18,
+      "stackable": false,
+      "searchRevealSec": 1.2
+    },
+    "field_compass": {
+      "category": "tool",
+      "name": {
+        "pt-BR": "Bússola de campo",
+        "en": "Field compass"
+      },
+      "description": {
+        "pt-BR": "Bússola de placa transparente com agulha amortecida em líquido.",
+        "en": "Liquid-damped baseplate compass with intact luminous needle."
+      },
+      "weightKg": 0.11,
+      "stackable": false,
+      "searchRevealSec": 1.05
+    },
+    "frayed_rope": {
+      "category": "material",
+      "name": {
+        "pt-BR": "Corda desgastada",
+        "en": "Frayed utility rope"
+      },
+      "description": {
+        "pt-BR": "Cerca de quatro metros de corda sintética útil para amarrações.",
+        "en": "Roughly four meters of weathered cord suitable for lashings."
+      },
+      "weightKg": 0.35,
+      "stackable": true,
+      "searchRevealSec": 1.35
+    },
+    "rusted_utensils": {
+      "category": "tool",
+      "name": {
+        "pt-BR": "Utensílios enferrujados",
+        "en": "Rusted camp utensils"
+      },
+      "description": {
+        "pt-BR": "Caneca amassada e colher de estanho manchadas pelo tempo e chuva.",
+        "en": "Dented tin mug and spoon stained by years of forest damp."
+      },
+      "weightKg": 0.3,
+      "stackable": false,
+      "searchRevealSec": 1.3
+    },
+    "illegible_notebook": {
+      "category": "document",
+      "name": {
+        "pt-BR": "Caderno ilegível",
+        "en": "Water-damaged notebook"
+      },
+      "description": {
+        "pt-BR": "Anotações de levantamento borradas pela umidade; quase nenhuma linha legível.",
+        "en": "Field survey notes ruined by moisture; only faint ink smudges remain."
+      },
+      "weightKg": 0.24,
+      "stackable": false,
+      "searchRevealSec": 1.1
+    },
+    "old_map": {
+      "category": "document",
+      "name": {
+        "pt-BR": "Mapa velho",
+        "en": "Weathered survey map"
+      },
+      "description": {
+        "pt-BR": "Carta topográfica rasgada nas dobras, indicando trilhas antigas da região.",
+        "en": "Creased topographic sheet with faded markings along regional valleys."
+      },
+      "weightKg": 0.09,
+      "stackable": false,
+      "searchRevealSec": 0.95
+    }
+  },
+  "lootTables": {
+    "bagagem_aviao": [
+      { "itemId": "water_bottle", "minQty": 1, "maxQty": 2, "chance": 0.75 },
+      { "itemId": "protein_ration", "minQty": 1, "maxQty": 2, "chance": 0.65 },
+      { "itemId": "bandage_roll", "minQty": 1, "maxQty": 2, "chance": 0.55 },
+      { "itemId": "thermal_blanket", "minQty": 1, "maxQty": 1, "chance": 0.45 },
+      { "itemId": "waterproof_matches", "minQty": 1, "maxQty": 1, "chance": 0.4 },
+      { "itemId": "pocket_flashlight", "minQty": 1, "maxQty": 1, "chance": 0.35 }
+    ],
+    "destrocos_fuselagem": [
+      { "itemId": "first_aid_pouch", "minQty": 1, "maxQty": 1, "chance": 0.85 },
+      { "itemId": "protein_ration", "minQty": 1, "maxQty": 2, "chance": 0.8 },
+      { "itemId": "water_bottle", "minQty": 1, "maxQty": 2, "chance": 0.75 },
+      { "itemId": "thermal_blanket", "minQty": 1, "maxQty": 2, "chance": 0.65 },
+      { "itemId": "pocket_flashlight", "minQty": 1, "maxQty": 1, "chance": 0.55 },
+      { "itemId": "old_map", "minQty": 1, "maxQty": 1, "chance": 0.5 }
+    ],
+    "destrocos_asa": [
+      { "itemId": "folding_knife", "minQty": 1, "maxQty": 1, "chance": 0.7 },
+      { "itemId": "frayed_rope", "minQty": 1, "maxQty": 1, "chance": 0.65 },
+      { "itemId": "waterproof_matches", "minQty": 1, "maxQty": 1, "chance": 0.55 },
+      { "itemId": "bandage_roll", "minQty": 1, "maxQty": 2, "chance": 0.5 }
+    ],
+    "acampamento_pobre": [
+      { "itemId": "rusted_utensils", "minQty": 1, "maxQty": 1, "chance": 1.0 },
+      { "itemId": "illegible_notebook", "minQty": 1, "maxQty": 1, "chance": 1.0 },
+      { "itemId": "old_map", "minQty": 1, "maxQty": 1, "chance": 0.9 },
+      { "itemId": "frayed_rope", "minQty": 1, "maxQty": 1, "chance": 0.5 }
+    ],
+    "test_crate": [
+      { "itemId": "canned_beans", "minQty": 1, "maxQty": 2, "chance": 1.0 },
+      { "itemId": "water_bottle", "minQty": 1, "maxQty": 1, "chance": 1.0 },
+      { "itemId": "folding_knife", "minQty": 1, "maxQty": 1, "chance": 1.0 },
+      { "itemId": "bandage_roll", "minQty": 1, "maxQty": 2, "chance": 0.8 }
+    ],
+    "vazio": []
+  },
+  "objectTemplates": {
+    "mala_grande": {
+      "type": "container",
+      "label": {
+        "pt-BR": "Mala grande de viagem",
+        "en": "Large travel suitcase"
+      },
+      "description": {
+        "pt-BR": "Valise rígida arremessada da aeronave, com fechos amassados pelo impacto.",
+        "en": "Hard-shell passenger suitcase thrown clear of the cabin, latches battered."
+      },
+      "examineText": {
+        "pt-BR": "O revestimento tem arranhões de cascalho e resina; ainda pode guardar pertences secos.",
+        "en": "Gravel and pine resin score the shell; the interior still looks dry."
+      },
+      "interactionRangePx": 96,
+      "initialOpen": false,
+      "priority": 2,
+      "visualKind": "mala_grande",
+      "defaultLootTableId": "bagagem_aviao",
+      "searchProfile": {
+        "searchable": true,
+        "baseDurationSec": 1.6,
+        "perItemMultiplier": 1.25,
+        "emptySearchSec": 2.3,
+        "requiresOpen": true
+      }
+    },
+    "mala_pequena": {
+      "type": "container",
+      "label": {
+        "pt-BR": "Mala de mão",
+        "en": "Carry-on bag"
+      },
+      "description": {
+        "pt-BR": "Bagagem compacta de cabine caída entre os destroços leves.",
+        "en": "Compact cabin bag resting among light fuselage debris."
+      },
+      "examineText": {
+        "pt-BR": "Etiqueta de voo parcialmente rasgada; o zíper travou, mas cede com firmeza.",
+        "en": "Half-torn flight tag on the handle; the zipper is stiff but intact."
+      },
+      "interactionRangePx": 92,
+      "initialOpen": false,
+      "priority": 2,
+      "visualKind": "mala_pequena",
+      "defaultLootTableId": "bagagem_aviao",
+      "searchProfile": {
+        "searchable": true,
+        "baseDurationSec": 1.2,
+        "perItemMultiplier": 1.0,
+        "emptySearchSec": 1.8,
+        "requiresOpen": true
+      }
+    },
+    "mochila": {
+      "type": "container",
+      "label": {
+        "pt-BR": "Mochila de expedição",
+        "en": "Expedition backpack"
+      },
+      "description": {
+        "pt-BR": "Mochila de lona reforçada com fivelas de latão e bolsos laterais.",
+        "en": "Reinforced canvas field pack with brass buckles and side pockets."
+      },
+      "examineText": {
+        "pt-BR": "Costuras firmes e alças chamuscadas apenas numa ponta. Fácil de abrir.",
+        "en": "Heavy stitching held together on impact; easy to unbuckle and search."
+      },
+      "interactionRangePx": 92,
+      "initialOpen": false,
+      "priority": 3,
+      "visualKind": "mochila",
+      "defaultLootTableId": "bagagem_aviao",
+      "searchProfile": {
+        "searchable": true,
+        "baseDurationSec": 0.85,
+        "perItemMultiplier": 0.8,
+        "emptySearchSec": 1.4,
+        "requiresOpen": true
+      }
+    },
+    "caixotes": {
+      "type": "container",
+      "label": {
+        "pt-BR": "Caixotes do acampamento",
+        "en": "Camp supply crates"
+      },
+      "description": {
+        "pt-BR": "Caixas de madeira envelhecida deixadas junto ao acampamento abandonado.",
+        "en": "Weathered wooden crates left beside the abandoned survey camp."
+      },
+      "examineText": {
+        "pt-BR": "Tábuas úmidas e pregos oxidados; o conteúdo já foi revirado há muito tempo.",
+        "en": "Damp slats and rusted nails; someone picked through most supplies long ago."
+      },
+      "interactionRangePx": 106,
+      "initialOpen": false,
+      "priority": 2,
+      "visualKind": "caixotes",
+      "defaultLootTableId": "acampamento_pobre",
+      "searchProfile": {
+        "searchable": true,
+        "baseDurationSec": 1.8,
+        "perItemMultiplier": 1.15,
+        "emptySearchSec": 2.2,
+        "requiresOpen": true
+      }
+    },
+    "supply_crate": {
+      "type": "container",
+      "label": {
+        "pt-BR": "Caixa Metálica",
+        "en": "Metal Crate"
+      },
+      "description": {
+        "pt-BR": "Caixa metálica de suprimentos próxima ao abrigo da zona de testes.",
+        "en": "Sturdy metal supply crate placed near the test zone shelter."
+      },
+      "examineText": {
+        "pt-BR": "Dobradiças lubrificadas e vedação seca. Ideal para validar abertura e busca.",
+        "en": "Clean hinges and dry rubber seal. Ready to open and search for supplies."
+      },
+      "interactionRangePx": 112,
+      "initialOpen": false,
+      "priority": 3,
+      "visualKind": "supply_crate",
+      "defaultLootTableId": "test_crate",
+      "searchProfile": {
+        "searchable": true,
+        "baseDurationSec": 1.0,
+        "perItemMultiplier": 0.9,
+        "emptySearchSec": 1.5,
+        "requiresOpen": true
+      }
+    },
+    "fuselagem_aviao": {
+      "type": "container",
+      "label": {
+        "pt-BR": "Fuselagem partida",
+        "en": "Broken aircraft fuselage"
+      },
+      "description": {
+        "pt-BR": "Seção central da aeronave civil partida na clareira, com bagageiro e assentos expostos.",
+        "en": "Broken center cabin of the civilian aircraft resting in the clearing, compartments exposed."
+      },
+      "examineText": {
+        "pt-BR": "Rebites rompidos e fuligem junto à raiz das asas; armários internos e bolsas ainda podem guardar suprimentos.",
+        "en": "Sheared rivets and fuel soot along the wing root; cabin lockers and bags may hold salvageable gear."
+      },
+      "interactionRangePx": 156,
+      "initialOpen": true,
+      "priority": 3,
+      "visualKind": "fuselagem_aviao",
+      "defaultLootTableId": "destrocos_fuselagem",
+      "searchProfile": {
+        "searchable": true,
+        "baseDurationSec": 2.4,
+        "perItemMultiplier": 1.35,
+        "emptySearchSec": 3.0,
+        "requiresOpen": false
+      }
+    },
+    "asa_aviao": {
+      "type": "container",
+      "label": {
+        "pt-BR": "Asa esquerda partida",
+        "en": "Sheared port wing"
+      },
+      "description": {
+        "pt-BR": "Asa arrancada no impacto, com compartimento de serviço e borda amassada.",
+        "en": "Torn port wing section with crumpled leading edge and exposed utility bay."
+      },
+      "examineText": {
+        "pt-BR": "Nervuras aparentes e painel de manutenção entreaberto; vale revistar com calma.",
+        "en": "Exposed wing ribs and an unlatched maintenance panel; worth checking carefully."
+      },
+      "interactionRangePx": 144,
+      "initialOpen": true,
+      "priority": 2,
+      "visualKind": "asa_aviao",
+      "defaultLootTableId": "destrocos_asa",
+      "searchProfile": {
+        "searchable": true,
+        "baseDurationSec": 2.0,
+        "perItemMultiplier": 1.25,
+        "emptySearchSec": 2.4,
+        "requiresOpen": false
+      }
+    },
+    "fogueira_antiga": {
+      "type": "examinable",
+      "label": {
+        "pt-BR": "Fogueira apagada",
+        "en": "Cold stone firepit"
+      },
+      "description": {
+        "pt-BR": "Círculo de pedras coberto de cinzas frias e tocos carbonizados.",
+        "en": "Stone ring filled with cold ash and rain-soaked charred log ends."
+      },
+      "examineText": {
+        "pt-BR": "Nenhuma brasa restante há meses. O vento espalhou carvão velho entre as pedras.",
+        "en": "Cold for months. Old charcoal has washed into the surrounding moss."
+      },
+      "interactionRangePx": 116,
+      "initialOpen": false,
+      "priority": 1,
+      "visualKind": "fogueira_antiga"
+    },
+    "placa_vardenia": {
+      "type": "examinable",
+      "label": {
+        "pt-BR": "Placa de levantamento",
+        "en": "Weathered survey sign"
+      },
+      "description": {
+        "pt-BR": "Poste caído com chapa esmaltada descascada e letras quase apagadas.",
+        "en": "Fallen timber post bearing a chipped enamel survey plate."
+      },
+      "examineText": {
+        "pt-BR": "Ainda se distingue parte de uma marcação geológica da expedição de Vardenia.",
+        "en": "Faintly legible survey markings reference the old Vardenia geological team."
+      },
+      "interactionRangePx": 116,
+      "initialOpen": false,
+      "priority": 1,
+      "visualKind": "placa_vardenia"
+    },
+    "barraca_de_pe_rasgada": {
+      "type": "examinable",
+      "label": {
+        "pt-BR": "Barraca rasgada",
+        "en": "Torn canvas tent"
+      },
+      "description": {
+        "pt-BR": "Barraca de lona ainda armada, com rasgo largo na lateral sul.",
+        "en": "Standing canvas tent with a wide tear across its southern wall."
+      },
+      "examineText": {
+        "pt-BR": "A lona cedeu ao vento e um colchonete mofado ficou para trás; nada útil permanece.",
+        "en": "Wind tore through the canvas, leaving only a mildewed sleeping pad inside."
+      },
+      "interactionRangePx": 132,
+      "initialOpen": false,
+      "priority": 1,
+      "visualKind": "barraca_de_pe_rasgada"
+    },
+    "metal_canteen": {
+      "type": "pickup",
+      "label": {
+        "pt-BR": "Cantil metálico",
+        "en": "Metal canteen"
+      },
+      "description": {
+        "pt-BR": "Cantil solto caído na clareira próxima à fuselagem.",
+        "en": "Loose canteen resting on the clearing soil near the fuselage."
+      },
+      "examineText": {
+        "pt-BR": "Tem peso de água no interior e nenhum vazamento aparente na tampa.",
+        "en": "Feels half full of water with no visible leak around the cap."
+      },
+      "interactionRangePx": 84,
+      "initialOpen": false,
+      "priority": 4,
+      "visualKind": "metal_canteen",
+      "fixedItemId": "metal_canteen",
+      "fixedQuantity": 1
+    },
+    "first_aid_pouch": {
+      "type": "pickup",
+      "label": {
+        "pt-BR": "Estojo de primeiros socorros",
+        "en": "First-aid pouch"
+      },
+      "description": {
+        "pt-BR": "Bolsa médica de bordo arremessada entre os galhos da clareira.",
+        "en": "Cabin emergency pouch lying near the edge of the burned clearing."
+      },
+      "examineText": {
+        "pt-BR": "Tecido sujo de cinzas, mas o fecho impermeável manteve o interior intacto.",
+        "en": "Dusted in soot, yet the waterproof zipper kept the dressings clean."
+      },
+      "interactionRangePx": 84,
+      "initialOpen": false,
+      "priority": 4,
+      "visualKind": "first_aid_pouch",
+      "fixedItemId": "first_aid_pouch",
+      "fixedQuantity": 1
+    },
+    "field_compass": {
+      "type": "pickup",
+      "label": {
+        "pt-BR": "Bússola de campo",
+        "en": "Field compass"
+      },
+      "description": {
+        "pt-BR": "Bússola solta deixada no chão aberto da zona de testes.",
+        "en": "Loose compass resting on the open ground of the test zone."
+      },
+      "examineText": {
+        "pt-BR": "Agulha estabiliza rápido para o norte; cordão de pulso intacto.",
+        "en": "Needle settles smoothly north; wrist lanyard is undamaged."
+      },
+      "interactionRangePx": 84,
+      "initialOpen": false,
+      "priority": 4,
+      "visualKind": "field_compass",
+      "fixedItemId": "field_compass",
+      "fixedQuantity": 1
+    }
+  },
+  "extraWorldObjects": {
+    "zona1": [
+      {
+        "id": "zona1_pickup_canteen",
+        "templateId": "metal_canteen",
+        "x": 36960,
+        "y": 26840,
+        "angle": 0.42
+      },
+      {
+        "id": "zona1_pickup_first_aid",
+        "templateId": "first_aid_pouch",
+        "x": 37050,
+        "y": 26660,
+        "angle": -0.35
+      },
+      {
+        "id": "zona1_bag_empty_side",
+        "templateId": "mala_pequena",
+        "x": 36715,
+        "y": 27045,
+        "angle": 1.15,
+        "lootTableId": "vazio"
+      }
+    ],
+    "test_zone": [
+      {
+        "id": "test_pickup_compass",
+        "templateId": "field_compass",
+        "x": 6248,
+        "y": 6144,
+        "angle": 0.25
+      },
+      {
+        "id": "test_luggage_backpack",
+        "templateId": "mochila",
+        "x": 6240,
+        "y": 6250,
+        "angle": 0.65
+      }
+    ]
+  }
+}

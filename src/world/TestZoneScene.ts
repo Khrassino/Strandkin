@@ -12,9 +12,11 @@ import {
   ZoneDef,
 } from '../game/dataValidator';
 import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
+import type { InteractiveWorldVisualEntry } from '../game/interaction';
 import { isMovementModeEnabled } from '../game/movement';
 import { PROP_SPRITE_SHEET_PATH } from '../game/propSprites';
 import type { TerrainWorld } from '../game/terrain/terrainWorld';
+import { InteractiveObjectRenderer } from './InteractiveObjectRenderer';
 import { PROP_SHEET_TEXTURE_KEY } from './PropTextureFactory';
 import { TerrainChunkRenderer } from './TerrainChunkRenderer';
 
@@ -31,6 +33,7 @@ export interface TestZoneSceneConfig {
   initialPosition: { x: number; y: number; facingAngle: number };
   terrain: TerrainWorld;
   initialSeason?: TreeSeasonId;
+  initialInteractiveObjects?: InteractiveWorldVisualEntry[];
 }
 
 export class TestZoneScene extends Phaser.Scene {
@@ -40,12 +43,14 @@ export class TestZoneScene extends Phaser.Scene {
   private shadowEllipse!: Phaser.GameObjects.Ellipse;
   private cameraTarget!: Phaser.GameObjects.Rectangle;
   private terrainRenderer!: TerrainChunkRenderer;
+  private interactiveRenderer!: InteractiveObjectRenderer;
 
   private keys!: {
     W: Phaser.Input.Keyboard.Key;
     A: Phaser.Input.Keyboard.Key;
     S: Phaser.Input.Keyboard.Key;
     D: Phaser.Input.Keyboard.Key;
+    E: Phaser.Input.Keyboard.Key;
     SHIFT: Phaser.Input.Keyboard.Key;
     SPACE: Phaser.Input.Keyboard.Key;
   };
@@ -66,6 +71,10 @@ export class TestZoneScene extends Phaser.Scene {
   private unsubDensity: (() => void) | null = null;
   private unsubPathMap: (() => void) | null = null;
   private unsubDebugVisibility: (() => void) | null = null;
+  private unsubInteractionState: (() => void) | null = null;
+  private unsubInteractionWorld: (() => void) | null = null;
+  private interactQueued = false;
+  private onInteractKeyDown: ((event: KeyboardEvent) => void) | null = null;
 
   constructor(cfg: TestZoneSceneConfig) {
     super({ key: 'TestZoneScene' });
@@ -233,13 +242,12 @@ export class TestZoneScene extends Phaser.Scene {
       this.currentY,
       0.016
     );
-    (window as unknown as Record<string, unknown>).__strandkinDebug = () => ({
-      x: this.currentX,
-      y: this.currentY,
-      camScrollX: this.cameras.main.scrollX,
-      camScrollY: this.cameras.main.scrollY,
-      ...((this.terrainRenderer.debugInspect() as Record<string, unknown>) ?? {}),
-    });
+
+    this.interactiveRenderer = new InteractiveObjectRenderer(
+      this,
+      this.cfg.initialInteractiveObjects ?? [],
+      this.currentSeason
+    );
 
     if (this.input.keyboard) {
       this.keys = {
@@ -247,9 +255,15 @@ export class TestZoneScene extends Phaser.Scene {
         A: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
         S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
         D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+        E: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E),
         SHIFT: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT),
         SPACE: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
       };
+      this.onInteractKeyDown = (event: KeyboardEvent) => {
+        if (!this.inputEnabled || event.repeat) return;
+        this.interactQueued = true;
+      };
+      this.input.keyboard.on('keydown-E', this.onInteractKeyDown);
     }
 
     this.unsubState = this.cfg.bus.on(
@@ -294,6 +308,20 @@ export class TestZoneScene extends Phaser.Scene {
       }
     );
 
+    this.unsubInteractionState = this.cfg.bus.on(
+      'interaction:stateUpdated',
+      (snapshot) => {
+        this.interactiveRenderer.setTarget(snapshot.target);
+      }
+    );
+
+    this.unsubInteractionWorld = this.cfg.bus.on(
+      'interaction:worldObjectsChanged',
+      ({ objects }) => {
+        this.interactiveRenderer.setEntries(objects);
+      }
+    );
+
     this.syncVisualTransforms(0.016);
     this.emitStats();
 
@@ -308,6 +336,16 @@ export class TestZoneScene extends Phaser.Scene {
       this.unsubPathMap = null;
       this.unsubDebugVisibility?.();
       this.unsubDebugVisibility = null;
+      this.unsubInteractionState?.();
+      this.unsubInteractionState = null;
+      this.unsubInteractionWorld?.();
+      this.unsubInteractionWorld = null;
+      if (this.onInteractKeyDown) {
+        this.input.keyboard?.off('keydown-E', this.onInteractKeyDown);
+        this.onInteractKeyDown = null;
+      }
+      this.interactQueued = false;
+      this.interactiveRenderer?.destroy();
       this.terrainRenderer?.destroy();
     });
   }
@@ -316,6 +354,7 @@ export class TestZoneScene extends Phaser.Scene {
     if (season === this.currentSeason) return;
     this.currentSeason = season;
     this.terrainRenderer.setSeason(season);
+    this.interactiveRenderer.setSeason(season);
     this.cfg.bus.emit('world:seasonChanged', { season });
     this.emitStats();
   }
@@ -377,6 +416,11 @@ export class TestZoneScene extends Phaser.Scene {
         intense:
           intenseEnabled && this.keys.SHIFT.isDown && this.keys.SPACE.isDown,
       });
+
+      if (this.interactQueued || Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+        this.interactQueued = false;
+        this.cfg.bus.emit('interaction:primaryRequested', {});
+      }
     }
 
     this.syncVisualTransforms(dt);

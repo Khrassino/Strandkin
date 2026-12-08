@@ -6,6 +6,9 @@
     "canopyDiameterM": { "min": 3, "max": 8 },
     "canopyOverlapToleranceM": 0.15,
     "canopySpacingFactor": 0.9,
+    "smallUnderLargeOverlapFactor": 0.35,
+    "largeMinDiameterM": 6,
+    "smallMaxDiameterM": 5,
     "trunkRadiusM": 0.2,
     "trunkVisualDiameterM": 0.4,
     "winterBareChance": 0.36,
@@ -18,16 +21,27 @@
     ],
     "lattice": {
       "spacingM": 1.5,
-      "jitterM": 0.15
+      "jitterM": 0.55
     }
   },
   "bush": {
-    "diameterM": { "min": 1, "max": 2 },
+    "diameterM": { "min": 1.0, "max": 2.4 },
     "densityRatio": 0.35,
     "blocksMovement": false,
+    "species": [
+      "dwarf_birch",
+      "willow",
+      "juniper",
+      "bilberry",
+      "cranberry"
+    ],
+    "tallShoreMinM": 3,
+    "tallShoreMaxM": 10,
+    "beachNoVegMaxM": 5,
+    "beachShrubMaxM": 20,
     "lattice": {
       "spacingM": 2.0,
-      "jitterM": 0.2
+      "jitterM": 0.65
     }
   },
   "lod": {

@@ -9,6 +9,13 @@ import {
   TreeSeasonId,
 } from './dataValidator';
 import type { CharacterProfile } from './characterProfile';
+import type {
+  InteractionActionType,
+  InteractionHudSnapshot,
+  InteractionOutcome,
+  InteractiveWorldVisualEntry,
+  InventoryTransferPayload,
+} from './interaction';
 import type { GameRunSave, SaveSlotRecord } from './saves';
 
 export interface WorldInputEvent {
@@ -109,6 +116,7 @@ export interface GameEventMap {
   'world:carryLoadChangeRequested': { ratio: number };
   'world:conditioningChangeRequested': { level: ConditioningLevelId };
   'world:bodyWeightChangeRequested': { level: BodyWeightLevelId };
+  'world:pauseChanged': { paused: boolean };
   'save:requested': { slotIndex: number };
   'save:completed': {
     slotIndex: number;
@@ -121,6 +129,18 @@ export interface GameEventMap {
     presetId: string;
     flags: Record<string, PresetFlagValue>;
     runSave: GameRunSave;
+  };
+  'interaction:stateUpdated': InteractionHudSnapshot;
+  'interaction:actionRequested': {
+    objectId: string;
+    action: InteractionActionType;
+    itemInstanceId?: string;
+  };
+  'interaction:primaryRequested': Record<string, never>;
+  'interaction:actionExecuted': InteractionOutcome;
+  'interaction:itemTransferred': InventoryTransferPayload;
+  'interaction:worldObjectsChanged': {
+    objects: InteractiveWorldVisualEntry[];
   };
   'world:exitToMenu': Record<string, never>;
 }

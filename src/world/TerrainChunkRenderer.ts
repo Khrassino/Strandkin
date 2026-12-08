@@ -42,7 +42,7 @@ const DEPTH_CANOPY_NEAR = 31;
 
 const GROUND_BLEED = 1;
 const REBAKE_BUDGET_PER_FRAME = 2;
-const CANOPY_REBAKE_BUDGET_PER_FRAME = 4;
+const CANOPY_REBAKE_BUDGET_PER_FRAME = 8;
 
 const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 
@@ -246,6 +246,9 @@ export class TerrainChunkRenderer {
   private pathMapDensity: number | null = null;
   private lastReachablePercent = 0;
   private lastCamera: Phaser.Cameras.Scene2D.Camera | null = null;
+  private lastFocusX = 0;
+  private lastFocusY = 0;
+  private lastZoom = 1;
   private debugVisibility: DebugLayerVisibility = {
     ...DEFAULT_DEBUG_LAYER_VISIBILITY,
   };
@@ -367,6 +370,9 @@ export class TerrainChunkRenderer {
     const viewY = camera.scrollY;
     const focusX = viewX + viewWidth / 2;
     const focusY = viewY + viewHeight / 2;
+    this.lastFocusX = focusX;
+    this.lastFocusY = focusY;
+    this.lastZoom = zoom;
 
     const pad = 240;
     const minCx = Math.max(0, Math.floor((viewX - pad) / this.chunkSize));
@@ -620,13 +626,17 @@ export class TerrainChunkRenderer {
   private acquirePoolSprite(def: ZoneTreeDef, texKey: string): Phaser.GameObjects.Image {
     const recycled = this.freeSpritePool.pop();
     const scale = this.treeFactory.getCanopyScale(def);
+    const depth =
+      DEPTH_CANOPY_NEAR +
+      (def.canopyDiameter ?? def.canopyRadius * 2) / 10000 +
+      def.y / 1e8;
     if (recycled) {
       recycled
         .setTexture(texKey)
         .setPosition(def.x, def.y)
         .setScale(scale)
         .setRotation(def.rotation)
-        .setDepth(DEPTH_CANOPY_NEAR + def.canopyRadius / 10000)
+        .setDepth(depth)
         .setAlpha(1)
         .setActive(true)
         .setVisible(this.debugVisibility.trees);
@@ -636,7 +646,7 @@ export class TerrainChunkRenderer {
       .image(def.x, def.y, texKey)
       .setScale(scale)
       .setRotation(def.rotation)
-      .setDepth(DEPTH_CANOPY_NEAR + def.canopyRadius / 10000)
+      .setDepth(depth)
       .setVisible(this.debugVisibility.trees);
   }
 
@@ -735,15 +745,85 @@ export class TerrainChunkRenderer {
     }
   }
 
+  private markSubTilesIntersectingBoundsDirty(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number
+  ): void {
+    for (const visual of this.loaded.values()) {
+      const originX = visual.cx * this.chunkSize;
+      const originY = visual.cy * this.chunkSize;
+      if (
+        originX + this.chunkSize < minX ||
+        originX > maxX ||
+        originY + this.chunkSize < minY ||
+        originY > maxY
+      ) {
+        continue;
+      }
+      for (const sub of visual.subTiles) {
+        if (
+          sub.originX + sub.size < minX ||
+          sub.originX > maxX ||
+          sub.originY + sub.size < minY ||
+          sub.originY > maxY
+        ) {
+          continue;
+        }
+        sub.dirty = true;
+      }
+    }
+  }
+
+  private isTreeCanopyLod(def: ZoneTreeDef): boolean {
+    const subSize = this.chunkSize / CANOPY_SUBTILE_GRID;
+    const cx = Math.floor(def.x / this.chunkSize);
+    const cy = Math.floor(def.y / this.chunkSize);
+    const visual = this.loaded.get(this.chunkKey(cx, cy));
+    if (visual) {
+      const sx = Math.max(
+        0,
+        Math.min(
+          CANOPY_SUBTILE_GRID - 1,
+          Math.floor((def.x - cx * this.chunkSize) / subSize)
+        )
+      );
+      const sy = Math.max(
+        0,
+        Math.min(
+          CANOPY_SUBTILE_GRID - 1,
+          Math.floor((def.y - cy * this.chunkSize) / subSize)
+        )
+      );
+      const ownerSub = visual.subTiles[sy * CANOPY_SUBTILE_GRID + sx];
+      if (ownerSub) {
+        return ownerSub.lod;
+      }
+    }
+    const ownerOriginX = Math.floor(def.x / subSize) * subSize;
+    const ownerOriginY = Math.floor(def.y / subSize) * subSize;
+    return shouldUseCanopyLod(
+      ownerOriginX + subSize / 2,
+      ownerOriginY + subSize / 2,
+      this.lastFocusX,
+      this.lastFocusY,
+      this.lastZoom
+    );
+  }
+
   private updateSubTileLodsAndBake(
     focusX: number,
     focusY: number,
     zoom: number
   ): void {
-    // Pass 1: flush all nearDirty sub-tiles in view immediately so pooled swaps have 0 lag/seams.
+    this.lastFocusX = focusX;
+    this.lastFocusY = focusY;
+    this.lastZoom = zoom;
+
+    const lodFlippedSubs: CanopySubTile[] = [];
+    // Pass 1: update LOD state for all sub-tiles before baking any so neighbors agree
     for (const visual of this.loaded.values()) {
-      const chunk = this.terrain.getChunk(visual.cx, visual.cy);
-      if (!chunk) continue;
       for (const sub of visual.subTiles) {
         const wantLod = shouldUseCanopyLod(
           sub.originX + sub.size / 2,
@@ -755,7 +835,26 @@ export class TerrainChunkRenderer {
         if (sub.lod !== wantLod) {
           sub.lod = wantLod;
           sub.dirty = true;
+          lodFlippedSubs.push(sub);
         }
+      }
+    }
+
+    for (const sub of lodFlippedSubs) {
+      const pad = 180;
+      this.markSubTilesIntersectingBoundsDirty(
+        sub.originX - pad,
+        sub.originY - pad,
+        sub.originX + sub.size + pad,
+        sub.originY + sub.size + pad
+      );
+    }
+
+    // Flush all nearDirty sub-tiles in view immediately so pooled swaps have 0 lag/seams.
+    for (const visual of this.loaded.values()) {
+      const chunk = this.terrain.getChunk(visual.cx, visual.cy);
+      if (!chunk) continue;
+      for (const sub of visual.subTiles) {
         if (sub.nearDirty && sub.inView) {
           this.rebakeCanopySubTile(chunk, sub);
         }
@@ -848,7 +947,8 @@ export class TerrainChunkRenderer {
     treesToDraw.sort((a, b) => (a.canopyDiameter ?? a.canopyRadius * 2) - (b.canopyDiameter ?? b.canopyRadius * 2) || a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
     for (const def of treesToDraw) {
-      const texKey = sub.lod
+      const treeLod = this.isTreeCanopyLod(def);
+      const texKey = treeLod
         ? this.treeFactory.ensureLod(def, this.season)
         : this.treeFactory.ensureCanopy(def, this.season);
       const source = this.treeFactory.getSource(texKey);
@@ -858,7 +958,7 @@ export class TerrainChunkRenderer {
       const scale = this.treeFactory.getCanopyScale(def);
       ctx.save();
       ctx.translate(def.x - minX, def.y - minY);
-      if (!sub.lod && def.rotation !== 0) {
+      if (!treeLod && def.rotation !== 0) {
         ctx.rotate(def.rotation);
       }
       ctx.scale(scale, scale);
@@ -1378,6 +1478,7 @@ export class TerrainChunkRenderer {
           textureSize,
           season: this.season,
           showLogs: this.debugVisibility.logs,
+          skipInteractiveContainers: true,
         }
       );
     }
@@ -2356,66 +2457,6 @@ export class TerrainChunkRenderer {
         propSprites +
         (this.pathMapVisible && this.pathMapImage ? 1 : 0),
       lodTrees,
-    };
-  }
-
-  debugInspect(): unknown {
-    const subTiles: unknown[] = [];
-    for (const visual of this.loaded.values()) {
-      for (const sub of visual.subTiles) {
-        if (!sub.inView) continue;
-        const canvas = (this.scene.textures.get(sub.texKey)?.getSourceImage() as HTMLCanvasElement | undefined);
-        let grid: Record<string, number[]> | null = null;
-        if (canvas && visual.cx === 63 && visual.cy === 50 && sub.sx === 1 && sub.sy === 0) {
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            grid = {
-              p160_160: Array.from(ctx.getImageData(160, 160, 1, 1).data),
-              p216_217: Array.from(ctx.getImageData(216, 217, 1, 1).data),
-              p230_240: Array.from(ctx.getImageData(230, 240, 1, 1).data),
-              p245_200: Array.from(ctx.getImageData(245, 200, 1, 1).data),
-            };
-          }
-        }
-        const tex = this.scene.textures.get(sub.texKey);
-        const glTex = (tex?.source?.[0]?.glTexture as { webGLTexture?: unknown; width?: number; height?: number } | null);
-        subTiles.push({
-          cx: visual.cx,
-          cy: visual.cy,
-          sx: sub.sx,
-          sy: sub.sy,
-          ox: sub.originX,
-          oy: sub.originY,
-          texKey: sub.texKey,
-          imgTexKey: sub.image?.texture?.key,
-          lod: sub.lod,
-          dirty: sub.dirty,
-          nearDirty: sub.nearDirty,
-          visible: sub.image?.visible,
-          depth: sub.image?.depth,
-          cw: canvas?.width,
-          ch: canvas?.height,
-          hasGlTex: Boolean(glTex?.webGLTexture),
-          glW: glTex?.width,
-          glH: glTex?.height,
-          grid,
-        });
-      }
-    }
-    const near = Array.from(this.nearSprites.entries()).map(([id, e]) => ({
-      id,
-      x: Math.round(e.def.x),
-      y: Math.round(e.def.y),
-      r: Math.round(e.def.canopyRadius),
-      alpha: Math.round(e.alpha * 100) / 100,
-      visible: e.sprite.visible,
-      depth: e.sprite.depth,
-      tex: e.sprite.texture?.key,
-    }));
-    return {
-      rendererType: this.scene.game.renderer.type,
-      subTiles,
-      near,
     };
   }
 

@@ -46,15 +46,67 @@ function isBush(tree: ZoneTreeDef): boolean {
   return tree.kind === 'bush';
 }
 
+export type TreeSpriteOverrideSource = CanvasImageSource;
+
+const globalSpriteOverrides = new Map<string, TreeSpriteOverrideSource>();
+
+export function registerTreeSpriteOverride(
+  speciesOrVariant: string,
+  source: TreeSpriteOverrideSource
+): void {
+  globalSpriteOverrides.set(speciesOrVariant, source);
+}
+
+export function unregisterTreeSpriteOverride(speciesOrVariant: string): void {
+  globalSpriteOverrides.delete(speciesOrVariant);
+}
+
+export function clearTreeSpriteOverrides(): void {
+  globalSpriteOverrides.clear();
+}
+
+const SHRUB_SPECIES_INDEX: Record<string, number> = {
+  dwarf_birch: 1,
+  willow: 2,
+  juniper: 3,
+  bilberry: 4,
+  cranberry: 5,
+};
+
 /**
- * Shared tree/bush texture cache keyed by kind + variant + size bucket + season.
- * A generated forest of hundreds of trees reuses a handful of prototypes
- * instead of allocating one high-resolution texture per tree id.
+ * Shared tree/bush texture cache keyed by kind + variant/species + size bucket + season.
+ * Includes a sprite override hook per species/variant for external asset packs.
  */
 export class TreeTextureFactory {
   private readonly createdKeys = new Map<string, TreeSeasonId | null>();
+  private readonly localSpriteOverrides = new Map<string, TreeSpriteOverrideSource>();
 
   constructor(private readonly scene: Phaser.Scene) {}
+
+  setSpriteOverride(
+    speciesOrVariant: string,
+    source: TreeSpriteOverrideSource | null
+  ): void {
+    if (source) {
+      this.localSpriteOverrides.set(speciesOrVariant, source);
+    } else {
+      this.localSpriteOverrides.delete(speciesOrVariant);
+    }
+  }
+
+  private resolveSpriteOverride(tree: ZoneTreeDef): TreeSpriteOverrideSource | null {
+    if (tree.species) {
+      const hit =
+        this.localSpriteOverrides.get(tree.species) ??
+        globalSpriteOverrides.get(tree.species);
+      if (hit) return hit;
+    }
+    return (
+      this.localSpriteOverrides.get(tree.variant) ??
+      globalSpriteOverrides.get(tree.variant) ??
+      null
+    );
+  }
 
   resolveCanopyBucket(tree: ZoneTreeDef): number {
     return resolveBucket(
@@ -76,11 +128,13 @@ export class TreeTextureFactory {
     const bucket = this.resolveCanopyBucket(tree);
     const snowSuffix =
       season === 'winter_snow' ? `-${this.resolveSnowCover(tree, season)}` : '';
+    const overrideSuffix = this.resolveSpriteOverride(tree) ? '-ovr' : '';
     if (isBush(tree)) {
-      return `strandkin-bush-canopy-${tree.variant}-${bucket}-${season}${snowSuffix}`;
+      const speciesKey = tree.species ?? tree.variant;
+      return `strandkin-bush-canopy-${speciesKey}-${bucket}-${season}${snowSuffix}${overrideSuffix}`;
     }
     const bare = isBareSeason(season, tree.winterBare) ? 'bare' : 'full';
-    return `strandkin-tree-canopy-${tree.variant}-${bucket}-${season}-${bare}${snowSuffix}`;
+    return `strandkin-tree-canopy-${tree.variant}-${bucket}-${season}-${bare}${snowSuffix}${overrideSuffix}`;
   }
 
   ensureCanopy(tree: ZoneTreeDef, season: TreeSeasonId): string {
@@ -101,24 +155,33 @@ export class TreeTextureFactory {
       ctx.clearRect(0, 0, logicalSize * TREE_BAKE_SCALE, logicalSize * TREE_BAKE_SCALE);
       ctx.save();
       ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
-      ctx.translate(logicalSize / 2, logicalSize / 2);
-      const seed =
-        1041 +
-        bucket * 37 +
-        (VARIANT_INDEX[tree.variant] ?? 0) * 977 +
-        (season === 'winter_snow' ? SNOW_COVER_INDEX[snowCover] * 313 : 0);
-      if (bush) {
-        renderBushCanopy(ctx, bucket, tree.variant, seed, {
-          season,
-          snowCover,
-        });
+      const override = this.resolveSpriteOverride(tree);
+      if (override) {
+        const targetSpan = bucket * 2;
+        const pad = (logicalSize - targetSpan) / 2;
+        ctx.drawImage(override, pad, pad, targetSpan, targetSpan);
       } else {
-        renderPineCanopy(ctx, bucket, tree.variant, seed, {
-          season,
-          winterBare: tree.winterBare,
-          trunkRadius: this.resolveTrunkBucket(tree.trunkRadius),
-          snowCover,
-        });
+        ctx.translate(logicalSize / 2, logicalSize / 2);
+        const seed =
+          1041 +
+          bucket * 37 +
+          (VARIANT_INDEX[tree.variant] ?? 0) * 977 +
+          (tree.species ? (SHRUB_SPECIES_INDEX[tree.species] ?? 0) * 409 : 0) +
+          (season === 'winter_snow' ? SNOW_COVER_INDEX[snowCover] * 313 : 0);
+        if (bush) {
+          renderBushCanopy(ctx, bucket, tree.variant, seed, {
+            season,
+            snowCover,
+            species: tree.species,
+          });
+        } else {
+          renderPineCanopy(ctx, bucket, tree.variant, seed, {
+            season,
+            winterBare: tree.winterBare,
+            trunkRadius: this.resolveTrunkBucket(tree.trunkRadius),
+            snowCover,
+          });
+        }
       }
       ctx.restore();
       tex.refresh();
@@ -218,11 +281,13 @@ export class TreeTextureFactory {
     const bucket = this.resolveCanopyBucket(tree);
     const snowSuffix =
       season === 'winter_snow' ? `-${this.resolveSnowCover(tree, season)}` : '';
+    const overrideSuffix = this.resolveSpriteOverride(tree) ? '-ovr' : '';
     if (isBush(tree)) {
-      return `strandkin-bush-lod-${tree.variant}-${bucket}-${season}${snowSuffix}`;
+      const speciesKey = tree.species ?? tree.variant;
+      return `strandkin-bush-lod-${speciesKey}-${bucket}-${season}${snowSuffix}${overrideSuffix}`;
     }
     const bare = isBareSeason(season, tree.winterBare) ? 'bare' : 'full';
-    return `strandkin-tree-lod-${tree.variant}-${bucket}-${season}-${bare}${snowSuffix}`;
+    return `strandkin-tree-lod-${tree.variant}-${bucket}-${season}-${bare}${snowSuffix}${overrideSuffix}`;
   }
 
   ensureLod(tree: ZoneTreeDef, season: TreeSeasonId): string {
@@ -245,6 +310,19 @@ export class TreeTextureFactory {
         logicalSize * TREE_BAKE_SCALE,
         logicalSize * TREE_BAKE_SCALE
       );
+      const override = this.resolveSpriteOverride(tree);
+      if (override) {
+        ctx.save();
+        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
+        const targetSpan = bucket * 2;
+        const pad = (logicalSize - targetSpan) / 2;
+        ctx.drawImage(override, pad, pad, targetSpan, targetSpan);
+        ctx.restore();
+        tex.refresh();
+        this.createdKeys.set(key, season);
+        return key;
+      }
+
       const palette = SEASONAL_TREE_PALETTES[season][tree.variant];
       ctx.save();
       ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
@@ -289,29 +367,26 @@ export class TreeTextureFactory {
         grad.addColorStop(1, palette.shadow);
       }
 
-      // Simplified 9-frond conifer silhouette so LOD blends cleanly with HD crowns
-      const fronds = 9;
+      // Soft rounded conifer silhouette (eliminates jagged star points at distance)
+      const fronds = 10;
       const traceConiferSilhouette = (rScale: number) => {
         const outerR = bucket * 0.98 * rScale;
-        const innerR = bucket * 0.56 * rScale;
-        ctx.beginPath();
+        const innerR = bucket * 0.78 * rScale;
+        const pts: Array<{ x: number; y: number }> = [];
         for (let i = 0; i < fronds; i++) {
           const aMid = (i / fronds) * Math.PI * 2;
           const aNext = ((i + 1) / fronds) * Math.PI * 2;
           const aTip = (aMid + aNext) * 0.5;
-          const vx = Math.cos(aMid) * innerR;
-          const vy = Math.sin(aMid) * innerR;
-          const tx = Math.cos(aTip) * outerR;
-          const ty = Math.sin(aTip) * outerR;
-          const c1x = Math.cos(aMid + (aTip - aMid) * 0.55) * outerR * 0.84;
-          const c1y = Math.sin(aMid + (aTip - aMid) * 0.55) * outerR * 0.84;
-          const c2x = Math.cos(aNext - (aNext - aTip) * 0.55) * outerR * 0.84;
-          const c2y = Math.sin(aNext - (aNext - aTip) * 0.55) * outerR * 0.84;
-          const nx = Math.cos(aNext) * innerR;
-          const ny = Math.sin(aNext) * innerR;
-          if (i === 0) ctx.moveTo(vx, vy);
-          ctx.quadraticCurveTo(c1x, c1y, tx, ty);
-          ctx.quadraticCurveTo(c2x, c2y, nx, ny);
+          pts.push({ x: Math.cos(aMid) * innerR, y: Math.sin(aMid) * innerR });
+          pts.push({ x: Math.cos(aTip) * outerR, y: Math.sin(aTip) * outerR });
+        }
+        ctx.beginPath();
+        const last = pts[pts.length - 1];
+        ctx.moveTo((last.x + pts[0].x) * 0.5, (last.y + pts[0].y) * 0.5);
+        for (let i = 0; i < pts.length; i++) {
+          const curr = pts[i];
+          const next = pts[(i + 1) % pts.length];
+          ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) * 0.5, (curr.y + next.y) * 0.5);
         }
         ctx.closePath();
       };
@@ -325,8 +400,8 @@ export class TreeTextureFactory {
 
       // Inner upper crown accent so distant crowns keep depth without heavy outline stacking
       ctx.save();
-      ctx.rotate(0.35);
-      traceConiferSilhouette(0.56);
+      ctx.rotate(0.32);
+      traceConiferSilhouette(0.58);
       ctx.fillStyle =
         season === 'winter_snow' && (snowCover === 'full' || snowCover === 'almost_full')
           ? 'rgba(235, 244, 252, 0.42)'

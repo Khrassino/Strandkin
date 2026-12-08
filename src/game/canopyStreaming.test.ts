@@ -77,7 +77,7 @@ test('isTreeInNearCanopyPool applies enter/exit hysteresis beyond canopyRadius',
   );
 });
 
-test('computeCanopyTargetAlpha smoothly fades canopies near player and honors winterBare', () => {
+test('computeCanopyTargetAlpha fades canopies smoothly within 3 m (120 px) to 0.45 over 0.2 s', () => {
   const evergreen = {
     x: 500,
     y: 500,
@@ -93,32 +93,37 @@ test('computeCanopyTargetAlpha smoothly fades canopies near player and honors wi
   };
   const playerRadius = 15;
 
-  // Outside fade trigger distance (max(70 + 10.5, 130) = 130) => completely opaque
+  // Outside 3 m (120 px) => completely opaque
   assert.equal(
-    computeCanopyTargetAlpha(evergreen, 500 + 135, 500, 'summer', playerRadius),
+    computeCanopyTargetAlpha(evergreen, 500 + 125, 500, 'summer', playerRadius),
+    1
+  );
+  assert.equal(
+    computeCanopyTargetAlpha(evergreen, 500 + 120, 500, 'summer', playerRadius),
     1
   );
 
-  // Outer rim inside trigger zone => partial smooth fade
-  const rimAlpha = computeCanopyTargetAlpha(evergreen, 500 + 115, 500, 'summer', playerRadius);
-  assert.ok(rimAlpha > 0.16 && rimAlpha < 1, `expected partial rim alpha, got ${rimAlpha}`);
+  // Inside 3 m (< 120 px) => target alpha 0.45 regardless of foliage/season
+  const underCanopyAlpha = computeCanopyTargetAlpha(evergreen, 500 + 100, 500, 'summer', playerRadius);
+  assert.equal(underCanopyAlpha, 0.45);
+  const larchWinterAlpha = computeCanopyTargetAlpha(larch, 515, 505, 'winter_snow', playerRadius);
+  assert.equal(larchWinterAlpha, 0.45);
 
-  // Deep under canopy => target minimum opacity
-  const deepAlpha = computeCanopyTargetAlpha(evergreen, 515, 505, 'summer', playerRadius);
-  assert.ok(Math.abs(deepAlpha - 0.16) < 1e-9, `expected ~0.16, got ${deepAlpha}`);
-
-  // Bare winter larch stays slightly more visible than dense evergreen
-  const bareWinterAlpha = computeCanopyTargetAlpha(larch, 515, 505, 'winter_snow', playerRadius);
-  assert.ok(Math.abs(bareWinterAlpha - 0.24) < 1e-9, `expected ~0.24, got ${bareWinterAlpha}`);
-  const summerLarchAlpha = computeCanopyTargetAlpha(larch, 515, 505, 'summer', playerRadius);
-  assert.ok(Math.abs(summerLarchAlpha - 0.16) < 1e-9, `expected ~0.16, got ${summerLarchAlpha}`);
-
-  // Smooth exponential blend converges monotonically toward target
+  // Linear smooth transition completes in 0.2 s (20 steps of 0.01 s) and restores cleanly
   let alpha = 1;
-  for (let i = 0; i < 40; i++) {
-    alpha = blendCanopyAlpha(alpha, 0.16, 0.016);
+  for (let i = 0; i < 10; i++) {
+    alpha = blendCanopyAlpha(alpha, 0.45, 0.01);
   }
-  assert.ok(Math.abs(alpha - 0.16) < 0.01, `expected convergence to 0.16, got ${alpha}`);
+  assert.ok(alpha > 0.45 && alpha < 1, `expected midpoint fade alpha, got ${alpha}`);
+  for (let i = 0; i < 10; i++) {
+    alpha = blendCanopyAlpha(alpha, 0.45, 0.01);
+  }
+  assert.ok(Math.abs(alpha - 0.45) < 1e-6, `expected convergence to 0.45 in 0.2 s, got ${alpha}`);
+
+  for (let i = 0; i < 20; i++) {
+    alpha = blendCanopyAlpha(alpha, 1, 0.01);
+  }
+  assert.ok(Math.abs(alpha - 1) < 1e-6, `expected full restore to 1.0 in 0.2 s, got ${alpha}`);
 });
 
 test('shouldUseCanopyLod and getSubTileBounds compute distance thresholds and sub-tiles', () => {

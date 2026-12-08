@@ -39,6 +39,7 @@ export function mountPhaserWorld(
     },
     terrain,
     initialSeason,
+    initialInteractiveObjects: bridge.getInteractionSystem().getVisualEntries(),
   });
 
   const width = Math.max(320, container.clientWidth || window.innerWidth);
@@ -63,6 +64,7 @@ export function mountPhaserWorld(
     render: {
       antialias: true,
       pixelArt: false,
+      maxTextures: 1,
     },
     scene: [scene],
   });

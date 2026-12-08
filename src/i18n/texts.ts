@@ -4,6 +4,7 @@ import {
   ItemsOnDeathRuleId,
   SavingRuleId,
 } from '../data/difficulties';
+import type { InteractiveItemCategory } from '../game/dataValidator';
 
 export type LocaleId = 'pt-BR' | 'en';
 
@@ -290,6 +291,47 @@ export interface LocaleTexts {
       winter: string;
       winter_snow: string;
     };
+    interaction: {
+      objectTypes: {
+        pickup: string;
+        container: string;
+        wreckage: string;
+        examinable: string;
+      };
+      states: {
+        open: string;
+        closed: string;
+        accessible: string;
+        available: string;
+      };
+      searchStates: {
+        unsearched: string;
+        searching: string;
+        paused: string;
+        completed: string;
+        empty: string;
+      };
+      actions: {
+        examine: string;
+        open: string;
+        close: string;
+        search: string;
+        resumeSearch: string;
+        pause_search: string;
+        collect: string;
+      };
+      contentsHeading: string;
+      unsearchedPrompt: string;
+      searchingSlotPrompt: string;
+      pausedSlotPrompt: string;
+      searchCompletePrompt: string;
+      emptyContainer: string;
+      otherNearbyOne: string;
+      otherNearbyMany: string;
+      collectedPrefix: string;
+      examinedPrefix: string;
+      categories: Record<InteractiveItemCategory, string>;
+    };
   };
   dataError: {
     kicker: string;
@@ -567,7 +609,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       resetDefaults: 'Restaurar Padrão',
       confirmAction: 'Confirmar Base Corporal',
       continueToIdentityAction: 'Continuar: Identidade',
-      enterWorldAction: 'Entrar na Zona de Testes',
+      enterWorldAction: 'Entrar na Zona 1',
       savedNotice: 'Sobrevivente salvo para esta jornada.',
       survivorNameLabel: 'Nome do Sobrevivente',
       survivorNamePlaceholder: 'Sobrevivente',
@@ -608,7 +650,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           'Saldo negativo. Escolha disposições negativas ou remova custos para atingir saldo >= 0.',
         clearSelection: 'Limpar Seleção',
         activeFlagsTitle: 'Flags Geradas em Tempo Real',
-        continueAction: 'Entrar na Zona de Testes',
+        continueAction: 'Entrar na Zona 1',
         enterZoneActions: {
           zona1: 'Entrar na Zona 1',
           testes: 'Entrar na Zona de Testes',
@@ -634,7 +676,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       objectiveLabel: 'Objetivo',
       presetLabel: 'Antecedente',
       positionLabel: 'Posição',
-      controlsHint: 'WASD Mover · Mouse Mirar Cabeça · Esc Menu / Salvar',
+      controlsHint: 'WASD Mover · Mouse Mirar Cabeça · E Interagir · Esc Menu / Salvar',
       quickSave: 'Salvar',
       menuButton: 'Menu (Esc)',
       pauseHeading: 'Registro de Campo',
@@ -687,6 +729,56 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         autumn: 'Outono',
         winter: 'Inverno',
         winter_snow: 'Neve',
+      },
+      interaction: {
+        objectTypes: {
+          pickup: 'Objeto',
+          container: 'Recipiente',
+          wreckage: 'Destroços',
+          examinable: 'Inspecionável',
+        },
+        states: {
+          open: 'Aberta',
+          closed: 'Fechada',
+          accessible: 'Acessível',
+          available: 'Disponível',
+        },
+        searchStates: {
+          unsearched: 'Não vasculhado',
+          searching: 'Vasculhando',
+          paused: 'Pausada',
+          completed: 'Vasculhado',
+          empty: 'Vazio',
+        },
+        actions: {
+          examine: 'Examinar',
+          open: 'Abrir',
+          close: 'Fechar',
+          search: 'Procurar',
+          resumeSearch: 'Retomar',
+          pause_search: 'Pausar',
+          collect: 'Recolher',
+        },
+        contentsHeading: 'Itens descobertos',
+        unsearchedPrompt: 'Conteúdo ainda não verificado. Inicie uma busca para revistar o interior.',
+        searchingSlotPrompt: 'Vasculhando compartimento…',
+        pausedSlotPrompt: 'Restam áreas não verificadas.',
+        searchCompletePrompt: 'Busca concluída.',
+        emptyContainer: 'Recipiente vazio — nada útil encontrado.',
+        otherNearbyOne: '+1 próximo',
+        otherNearbyMany: '+{n} próximos',
+        collectedPrefix: 'Recolhido',
+        examinedPrefix: 'Inspeção',
+        categories: {
+          water: 'Água',
+          food: 'Alimento',
+          medical: 'Médico',
+          tool: 'Ferramenta',
+          light: 'Iluminação',
+          fuel: 'Combustível',
+          material: 'Material',
+          document: 'Documento',
+        },
       },
     },
     dataError: {
@@ -963,7 +1055,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       resetDefaults: 'Reset Defaults',
       confirmAction: 'Confirm Body Base',
       continueToIdentityAction: 'Continue: Identity',
-      enterWorldAction: 'Enter Test Zone',
+      enterWorldAction: 'Enter Zone 1',
       savedNotice: 'Survivor saved for this run.',
       survivorNameLabel: 'Survivor Name',
       survivorNamePlaceholder: 'Survivor',
@@ -1004,7 +1096,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           'Negative balance. Pick negative predispositions or reduce costs to reach balance >= 0.',
         clearSelection: 'Clear Selection',
         activeFlagsTitle: 'Live Generated Flags',
-        continueAction: 'Enter Test Zone',
+        continueAction: 'Enter Zone 1',
         enterZoneActions: {
           zona1: 'Enter Zone 1',
           testes: 'Enter Test Zone',
@@ -1030,7 +1122,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       objectiveLabel: 'Objective',
       presetLabel: 'Background',
       positionLabel: 'Position',
-      controlsHint: 'WASD Move · Mouse Aim Head · Esc Menu / Save',
+      controlsHint: 'WASD Move · Mouse Aim Head · E Interact · Esc Menu / Save',
       quickSave: 'Save',
       menuButton: 'Menu (Esc)',
       pauseHeading: 'Field Log',
@@ -1083,6 +1175,56 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         autumn: 'Autumn',
         winter: 'Winter',
         winter_snow: 'Snow',
+      },
+      interaction: {
+        objectTypes: {
+          pickup: 'Item',
+          container: 'Container',
+          wreckage: 'Wreckage',
+          examinable: 'Examinable',
+        },
+        states: {
+          open: 'Open',
+          closed: 'Closed',
+          accessible: 'Accessible',
+          available: 'Available',
+        },
+        searchStates: {
+          unsearched: 'Not searched',
+          searching: 'Searching',
+          paused: 'Paused',
+          completed: 'Searched',
+          empty: 'Empty',
+        },
+        actions: {
+          examine: 'Examine',
+          open: 'Open',
+          close: 'Close',
+          search: 'Search',
+          resumeSearch: 'Resume',
+          pause_search: 'Pause',
+          collect: 'Collect',
+        },
+        contentsHeading: 'Discovered items',
+        unsearchedPrompt: 'Compartment unverified. Start a search to uncover its contents.',
+        searchingSlotPrompt: 'Searching compartment…',
+        pausedSlotPrompt: 'Unchecked areas remain.',
+        searchCompletePrompt: 'Search complete.',
+        emptyContainer: 'Empty — nothing useful found.',
+        otherNearbyOne: '+1 nearby',
+        otherNearbyMany: '+{n} nearby',
+        collectedPrefix: 'Collected',
+        examinedPrefix: 'Inspection',
+        categories: {
+          water: 'Water',
+          food: 'Food',
+          medical: 'Medical',
+          tool: 'Tool',
+          light: 'Light',
+          fuel: 'Fuel',
+          material: 'Material',
+          document: 'Document',
+        },
       },
     },
     dataError: {

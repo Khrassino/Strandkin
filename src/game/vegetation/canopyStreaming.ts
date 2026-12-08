@@ -8,8 +8,10 @@ import type { TreeSeasonId, ZoneTreeDef } from '../dataValidator';
 export const CANOPY_SUBTILE_GRID = 2;
 export const CANOPY_NEAR_ENTER_PAD_PX = 160;
 export const CANOPY_NEAR_EXIT_PAD_PX = 220;
-export const CANOPY_LOD_DISTANCE_PX = 800;
-export const CANOPY_FADE_TRIGGER_PAD_FACTOR = 0.7;
+export const CANOPY_LOD_DISTANCE_PX = 760;
+export const CANOPY_FADE_RADIUS_PX = 120;
+export const CANOPY_FADE_MIN_ALPHA = 0.45;
+export const CANOPY_FADE_TRANSITION_SECONDS = 0.2;
 
 export function isTreeFadeEligible(tree: Pick<ZoneTreeDef, 'kind' | 'trunkRadius'>): boolean {
   return tree.kind !== 'bush' && tree.trunkRadius > 0;
@@ -20,8 +22,8 @@ export function isTreeFadeEligible(tree: Pick<ZoneTreeDef, 'kind' | 'trunkRadius
  * individual pooled sprite (for smooth per-frame translucency near the player)
  * rather than baked into the static canopy sub-tile cache.
  *
- * The enter/exit radii stay well outside the fade radius so swapping between
- * baked sub-tile and pooled sprite always happens at alpha = 1.0 (zero pop).
+ * The enter/exit radii stay well outside the 120 px fade radius so swapping
+ * between baked sub-tile and pooled sprite always happens at alpha = 1.0 (zero pop).
  */
 export function isTreeInNearCanopyPool(
   tree: Pick<ZoneTreeDef, 'x' | 'y' | 'canopyRadius' | 'kind' | 'trunkRadius'>,
@@ -38,32 +40,19 @@ export function isTreeInNearCanopyPool(
 }
 
 /**
- * Computes the target canopy alpha for a tree near the player (~3-4 m fade zone)
- * so the survivor never vanishes under dense stacked taiga canopies while trunks stay solid.
+ * Computes the target canopy alpha for trees within 3 m (120 px) of the player,
+ * fading canopies to alpha = 0.45 while trunks remain solid.
  */
 export function computeCanopyTargetAlpha(
   tree: Pick<ZoneTreeDef, 'x' | 'y' | 'canopyRadius' | 'kind' | 'trunkRadius' | 'winterBare'>,
   playerX: number,
   playerY: number,
-  season: TreeSeasonId,
-  playerCollisionRadius: number
+  _season: TreeSeasonId,
+  _playerCollisionRadius: number
 ): number {
   if (!isTreeFadeEligible(tree)) return 1;
-  const triggerRadius = Math.max(
-    tree.canopyRadius + playerCollisionRadius * CANOPY_FADE_TRIGGER_PAD_FACTOR,
-    130
-  );
   const distance = Math.hypot(playerX - tree.x, playerY - tree.y);
-  if (distance >= triggerRadius) {
-    return 1;
-  }
-  // Smooth ease-out ramp over the outer 52 px so multi-tree canopies gently part around the player.
-  const linearDepth = Math.min(1, Math.max(0.2, (triggerRadius - distance) / 52));
-  const fadeDepth = linearDepth * (2 - linearDepth);
-  const isBare =
-    (season === 'winter' || season === 'winter_snow') && Boolean(tree.winterBare);
-  const minAlpha = isBare ? 0.24 : 0.16;
-  return 1 - (1 - minAlpha) * fadeDepth;
+  return distance < CANOPY_FADE_RADIUS_PX ? CANOPY_FADE_MIN_ALPHA : 1;
 }
 
 export function blendCanopyAlpha(
@@ -72,9 +61,14 @@ export function blendCanopyAlpha(
   deltaSeconds: number
 ): number {
   const dt = Math.min(0.05, Math.max(0.001, deltaSeconds));
-  const factor = Math.min(1, dt * 10);
-  const next = currentAlpha + (targetAlpha - currentAlpha) * factor;
-  return Math.abs(targetAlpha - next) < 0.002 ? targetAlpha : next;
+  const ratePerSecond =
+    (1 - CANOPY_FADE_MIN_ALPHA) / CANOPY_FADE_TRANSITION_SECONDS;
+  const maxStep = ratePerSecond * dt;
+  const diff = targetAlpha - currentAlpha;
+  if (Math.abs(diff) <= maxStep) {
+    return targetAlpha;
+  }
+  return currentAlpha + Math.sign(diff) * maxStep;
 }
 
 /**

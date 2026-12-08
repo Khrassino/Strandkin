@@ -5,11 +5,22 @@ import {
   WorldStateUpdatedEvent,
   WorldStatsUpdatedEvent,
 } from '../game/events';
+import {
+  InteractionHudSnapshot,
+  InventoryTransferPayload,
+} from '../game/interaction';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 import { mountPhaserWorld, WorldControllerHandle } from '../world/PhaserWorldController';
 import { FatiguePostProcessOverlay } from './FatiguePostProcessOverlay';
 import { WorldHud } from './WorldHud';
+
+const EMPTY_INTERACTION_SNAPSHOT: InteractionHudSnapshot = {
+  target: null,
+  nearbyCount: 0,
+  nearbyIds: [],
+  pendingTransferCount: 0,
+};
 
 interface WorldViewportProps {
   texts: LocaleTexts;
@@ -67,6 +78,11 @@ export function WorldViewport({
   const [paused, setPaused] = useState(false);
   const [debugVisible, setDebugVisible] = useState(false);
   const [savedFeedbackSlot, setSavedFeedbackSlot] = useState<number | null>(null);
+  const [interactionSnapshot, setInteractionSnapshot] = useState<InteractionHudSnapshot>(
+    EMPTY_INTERACTION_SNAPSHOT
+  );
+  const [interactionFeedback, setInteractionFeedback] =
+    useState<InventoryTransferPayload | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -105,12 +121,22 @@ export function WorldViewport({
       setRunSave(updated);
     });
 
+    const unsubInteractionState = bus.on('interaction:stateUpdated', (snapshot) => {
+      setInteractionSnapshot(snapshot);
+    });
+
+    const unsubItemTransferred = bus.on('interaction:itemTransferred', (transfer) => {
+      setInteractionFeedback(transfer);
+    });
+
     return () => {
       unsubWorldState();
       unsubStats();
       unsubSeason();
       unsubSaveCompleted();
       unsubPresetSwitched();
+      unsubInteractionState();
+      unsubItemTransferred();
       controller.destroy();
       controllerRef.current = null;
     };
@@ -118,13 +144,20 @@ export function WorldViewport({
 
   useEffect(() => {
     controllerRef.current?.setInputEnabled(!paused);
-  }, [paused]);
+    bus.emit('world:pauseChanged', { paused });
+  }, [bus, paused]);
 
   useEffect(() => {
     if (savedFeedbackSlot === null) return;
     const timer = window.setTimeout(() => setSavedFeedbackSlot(null), 2200);
     return () => window.clearTimeout(timer);
   }, [savedFeedbackSlot]);
+
+  useEffect(() => {
+    if (!interactionFeedback) return;
+    const timer = window.setTimeout(() => setInteractionFeedback(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [interactionFeedback]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -150,6 +183,7 @@ export function WorldViewport({
       data-stamina={worldPosition.stamina.toFixed(1)}
       data-conditioning-level={worldPosition.conditioningLevel}
       data-weight-level={worldPosition.bodyWeightLevel}
+      data-interaction-target={interactionSnapshot.target?.id ?? ''}
     >
       <div
         ref={containerRef}
@@ -175,6 +209,8 @@ export function WorldViewport({
         savedFeedbackSlot={savedFeedbackSlot}
         showControlHints={showControlHints}
         debugVisible={debugVisible}
+        interactionSnapshot={interactionSnapshot}
+        interactionFeedback={interactionFeedback}
         bus={bus}
         onTogglePause={() => setPaused((prev) => !prev)}
       />

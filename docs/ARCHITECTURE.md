@@ -48,6 +48,8 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - Fonte única dos modos de deslocamento e vigor: escala (`pixelsPerMeter`), vigor máximo, limiar de esgotamento, regeneração parado/andando, velocidades em km/h e custo por segundo de cada modo, além dos parâmetros de carga (`minSpeedMultiplier`, `fullLoadSpeedPenalty`).
 - `data/terrain_speed.json`
   - Multiplicadores de velocidade por material de solo (`base`, `moss`, `soil`, `litter`), multiplicador de neve e limiar de cobertura (`snowCoverThreshold`).
+- `data/interactions.json`
+  - Catálogo de objetos interativos, itens (com `searchRevealSec`), tabelas de saque determinísticas (`bagagem_aviao`, `destrocos_fuselagem`, `destrocos_asa`, `acampamento_pobre`, `test_crate`, `vazio`), templates por tipo (`pickup`, `container` com `searchProfile` configurável para malas/mochilas/caixotes/destroços da aeronave e `examinable`), parâmetros padrão de busca (`defaults.search`), raios de alcance e objetos extras por zona (`zona1`, `test_zone`).
 - `src/data/difficulties.ts` & `src/data/rules.ts`
   - Definições existentes de presets de dificuldade (`normal`, `punitivo`, `severo`) e regras adicionais (`Morte`, `Itens ao morrer`, `Salvamento`).
 
@@ -72,8 +74,10 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - Renderizador Canvas 2D procedural exclusivamente por código (sem sprites/imagens) para coníferas e arbustos top-down (`renderTreeGroundShadow`, `renderWoodTrunk`, `renderPineCanopy`, `renderBareBranchCrown`, `renderBushGroundShadow`, `renderBushCanopy`) com 5 variações sazonais (`spring` com pontas claras, `summer`, `autumn`, `winter` e `winter_snow` com neve sobre copas e galhos sem folhas) em 5 paletas/texturas, galhos secos expostos no outono/inverno, copas sem folhas para `winterBare` e troncos redondos de madeira proporcionais (`0,2 m` = `8 px` de raio na geração procedural).
 - `src/game/propSprites.ts`
   - Catálogo de recortes verificados de `/assets/aistudio/Sprites_cef24b53.png` (troncos caídos, tocos, pedras com musgo, cogumelos, samambaias, tufos de grama e folhas), remoção pura de fundo branco por flood-fill a partir das bordas (`stripWhiteBackgroundFromRgba`) e resolução sazonal (`resolveSeasonalPropSpriteId`). Arbustos procedurais são gerados por código via `vegetationGenerator`.
+- `src/game/worldClock.ts`
+  - Relógio central de simulação (`WorldClock`) livre de Phaser/DOM, dirigido por `dt` (limitado por passo), escalável (`timeScale`) e congelado por `world:pauseChanged` para servir busca de recipientes e futuras mecânicas temporizadas.
 - `src/game/worldSim.ts`
-  - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona, obstáculos, props bloqueantes (`data/collision.json`), corpos d'água e exclusivamente o `trunkRadius` das árvores (permitindo andar sob copas largas e através de arbustos), passagem com redução de `0,5×` e estado `squeezing` ("andar de lado") entre `0,6 m` e `0,9 m`, e cálculo do ângulo da cabeça em direção ao cursor. Consultas de colisão passam pelo broadphase espacial de `TerrainWorld`. Também aplica modos de marcha e vigor vindos de `movement.json`, multiplicadores de terreno, carga e o traço `odds_stamina_drain`.
+  - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona, obstáculos, props bloqueantes (`data/collision.json`), corpos d'água e exclusivamente o `trunkRadius` das árvores (permitindo andar sob copas largas e através de arbustos), passagem com redução de `0,5×` e estado `squeezing` ("andar de lado") entre `0,6 m` e `0,9 m`, cálculo do ângulo da cabeça em direção ao cursor e avanço do `WorldClock` + `InteractionSystem.tickSearch` enquanto despausado. Consultas de colisão passam pelo broadphase espacial de `TerrainWorld`. Também aplica modos de marcha e vigor vindos de `movement.json`, multiplicadores de terreno, carga e o traço `odds_stamina_drain`.
 - `src/game/movement.ts`
   - Lógica pura de deslocamento: conversão km/h → px/s, seleção de marcha (`idle`, `walk`, `lightRun`, `intenseRun`), dreno/regeneração de vigor, esgotamento, multiplicadores de carga, terreno e passagem. Nenhum número de balanceamento é fixado aqui.
 - `src/game/terrain/` & `src/game/vegetation/` — geração procedural pura (sem Phaser)
@@ -86,7 +90,9 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - `scatterPresets.ts`: tabela de pesos/escala/variantes sazonais dos props gerados (sem sprites de arbusto).
   - `vegetation/vegetationGenerator.ts`, `hexLattice.ts`, `pathMap.ts`, `scale.ts`: geração determinística por grade hexagonal respeitando densidade em `treesPerHectare` (`data/terrain_density.json`), espaçamento mínimo (`>= 0,6 m`) entre troncos gerados/autorais, exclusão em corpos d'água e flood-fill de alcançabilidade em grade de `0,1 m`.
 - `src/game/saves.ts`
-  - Persistência em 3 slots no `localStorage` (`strandkin_saves_v1`), armazenando metadados do slot + `GameRunSave` (`version: 2`, personagem completo, aparência, traços, antecedente/flags, objetivo, dificuldade, regras, zona e posição/ângulo), além de `switchSavePresetFlagsOnly`.
+  - Persistência em 3 slots no `localStorage` (`strandkin_saves_v1`), armazenando metadados do slot + `GameRunSave` (`version: 2`, personagem completo, aparência, traços, antecedente/flags, objetivo, dificuldade, regras, zona, posição/ângulo e estado opcional `interactions`), além de `switchSavePresetFlagsOnly`.
+- `src/game/interaction.ts`
+  - Sistema puro de interação com objetos do mundo (`InteractionSystem`, `populateInteractionSystemFromWorld`, `rollDeterministicLoot`): cadastro e remoção por `id` único (incluindo partes da aeronave `map_vehicle`), detecção por distância (`interactionRangePx`), resolução determinística do alvo prioritário (distância + alinhamento de `facingAngle` dentro de `facingTiebreakEpsilonPx`), ações contextuais (`examine`, `open`, `close`, `search`, `pause_search`, `collect`), busca temporizada progressiva (`tickSearch`) com revelação gradual por item, interrupção/retomada sem re-rolagem (`pauseActiveSearches`, saída do alcance, fechamento e pausa do jogo), travamento estrito contra coleta de itens ainda não descobertos (`item_undiscovered`), ganchos `SearchModifierContext` / `discoveryConditionTag`, remoção lógica completa de itens soltos (`pickup`), fila tipada `InventoryTransferPayload` preparada para o futuro inventário e serialização completa de progresso de busca e flags `discovered` em `WorldInteractionSaveState`.
 - `src/game/settings.ts` & `src/game/audio.ts`
   - Preferências locais (`pt-BR`/`en`, volumes, grão, partículas, movimento reduzido, sensibilidade) e síntese sonora discreta do menu.
 
@@ -99,8 +105,10 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - Cache compartilhado de copas, arbustos, LOD plano, sombras e troncos por variante + faixa de tamanho + estação; texturas de estações inativas são descartadas ao trocar de estação.
 - `src/world/PropTextureFactory.ts`
   - Recorte e limpeza de fundo dos props uma única vez por `spriteId`, compartilhado por todas as instâncias.
+- `src/world/InteractiveObjectRenderer.ts`
+  - Renderizador Phaser para objetos interativos no mundo: desenha malas/mochilas, caixotes (`caixotes`), itens soltos (`pickup`), tampa aberta em `supply_crate`, retícula discreta ao redor do alvo selecionado (incluindo destroços da aeronave) e indicador sutil de progresso quando em busca/pausado.
 - `src/world/PhaserWorldController.ts`
-  - `mountPhaserWorld`: instancia `Phaser.Game` (`Phaser.CANVAS`), conecta `createWorldSystemsBridge` ao `GameEventBus` e realiza limpeza ao sair do mundo.
+  - `mountPhaserWorld`: instancia `Phaser.Game` (`Phaser.AUTO` com fallback Canvas), conecta `createWorldSystemsBridge` ao `GameEventBus` e realiza limpeza ao sair do mundo.
 
 ### 2.4 Camada de UI e Shell (`src/components/` e `src/App.tsx`)
 - Menu preservado: `MainMenuSidebar`, `DifficultyPanel`, `DifficultyIcon`, `AdditionalRulesPanel`, `IrreversibleConfirmCard`, `SettingsPanel`, `ExitPanel`, `AtmosphereCanvas`.
@@ -112,8 +120,8 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - Etapa 3 da criação (**Predisposições**): exibe o saldo de pontos em tempo real (iniciando em `0` e deduzindo eventual custo da vestimenta inicial selecionada), duas colunas (*Positivas* com custo negativo e *Negativas* com bônus positivo), bloqueio automático de opostos incompatíveis, preview dinâmico das flags geradas e trava impedindo avançar à Zona de Testes enquanto o saldo total estiver negativo (`balance < 0`).
 - `LoadGamePanel.tsx`:
   - Lista os 3 slots e inicia a jornada salva diretamente no mundo Phaser na zona e posição gravadas.
-- `WorldViewport.tsx` & `WorldHud.tsx`:
-  - Hospeda o canvas Phaser 4 e exibe HUD minimalista (nome/antecedente, objetivo, zona, coordenadas, botão rápido de salvar e diálogo `Esc` com salvamento em slots, troca de antecedente alterando apenas flags e retorno ao menu).
+- `WorldViewport.tsx`, `WorldHud.tsx` & `InteractionPanel.tsx`:
+  - Hospeda o canvas Phaser 4 e exibe HUD minimalista (nome/antecedente, objetivo, zona, coordenadas, painel contextual discreto de interação de objetos, barra minimalista de vigor, botão rápido de salvar, painel `F3` em abas e diálogo `Esc` com salvamento em slots, troca de antecedente alterando apenas flags e retorno ao menu).
 - `DataErrorScreen.tsx`:
   - Tela de erro exibida quando qualquer JSON em `/data/` falha na validação de sintaxe ou esquema, mostrando arquivo e campo exatos.
 
@@ -136,10 +144,17 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 | `world:pathMapToggleRequested` | `WorldHud` | `TestZoneScene` | `{ visible: boolean }` |
 | `world:debugVisibilityChangeRequested` | `WorldHud` | `TestZoneScene` | `{ visibility: Partial<DebugLayerVisibility> }` |
 | `world:carryLoadChangeRequested` | `WorldHud` | `createWorldSystemsBridge` | `{ ratio: number }` |
+| `world:pauseChanged` | `WorldViewport` (`Esc`) | `createWorldSystemsBridge` (`WorldClock`) | `{ paused: boolean }` |
 | `save:requested` | `WorldHud` | `createWorldSystemsBridge` | `{ slotIndex: number }` |
 | `save:completed` | `createWorldSystemsBridge` | `WorldViewport`, `App` | `{ slotIndex: number; slots: SaveSlotRecord[]; updatedAtIso: string; runSave: GameRunSave }` |
 | `preset:switchRequested` | `WorldHud` | `createWorldSystemsBridge` | `{ presetId: string }` |
 | `preset:switched` | `createWorldSystemsBridge` | `WorldViewport` | `{ presetId: string; flags: Record<string, PresetFlagValue>; runSave: GameRunSave }` |
+| `interaction:stateUpdated` | `createWorldSystemsBridge` | `WorldViewport`, `TestZoneScene` | `InteractionHudSnapshot` (`{ target, nearbyCount, nearbyIds, pendingTransferCount }`) |
+| `interaction:actionRequested` | `InteractionPanel` | `createWorldSystemsBridge` | `{ objectId: string; action: 'examine' \| 'open' \| 'close' \| 'search' \| 'pause_search' \| 'collect'; itemInstanceId?: string }` |
+| `interaction:primaryRequested` | `TestZoneScene` (`E`) | `createWorldSystemsBridge` | `{}` |
+| `interaction:actionExecuted` | `createWorldSystemsBridge` | Ouvintes futuros | `InteractionOutcome` |
+| `interaction:itemTransferred` | `createWorldSystemsBridge` | `WorldViewport`, futuro inventário | `InventoryTransferPayload` |
+| `interaction:worldObjectsChanged` | `createWorldSystemsBridge` | `TestZoneScene` | `{ objects: InteractiveWorldVisualEntry[] }` |
 | `world:exitToMenu` | `WorldHud` | `App` | `{}` |
 
 ---
@@ -345,6 +360,7 @@ Cada slot em `strandkin_saves_v1` mantém compatibilidade retroativa no cabeçal
 - `character`: `{ survivorName, body, appearance, traits, presetId, presetExtraOptionId, flags, objective }`
 - `world`: `{ zoneId, x, y, facingAngle, mapId?, season? }` (`mapId` é `'zona1' | 'testes'`; ausente ou desconhecido em saves antigos cai em `'testes'`; a estação é opcional e cai no `defaultSeason` da zona)
 - `daysSurvived`: `number`
+- `interactions?`: `WorldInteractionSaveState` (`{ removedObjectIds, objects }`, opcional para compatibilidade com saves anteriores; guarda objetos recolhidos e estado `open`/`examined`/`searchStatus`/`searchProgressSec`/`searchTotalSec`/`contents` com flags `discovered` e `revealTimeSec` de cada interativo)
 
 O vigor não faz parte do save: ao carregar, o personagem volta ao máximo definido em `movement.json`.
 

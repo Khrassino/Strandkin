@@ -9,6 +9,7 @@ export interface FixedDecorRenderOptions {
   textureSize: number;
   season: TreeSeasonId;
   showLogs: boolean;
+  skipInteractiveContainers?: boolean;
 }
 
 function drawShadowEllipse(
@@ -54,222 +55,353 @@ function drawRivetsAlongLine(
   }
 }
 
+function drawCivilHullBase(
+  ctx: CanvasRenderingContext2D,
+  definePath: () => void,
+  halfWidth: number,
+  xStart: number,
+  xEnd: number
+): void {
+  definePath();
+  const hullGrad = ctx.createLinearGradient(0, -halfWidth, 0, halfWidth);
+  hullGrad.addColorStop(0, '#7B828A');
+  hullGrad.addColorStop(0.22, '#B6BDC4');
+  hullGrad.addColorStop(0.5, '#D7DCE1');
+  hullGrad.addColorStop(0.76, '#A3AAB2');
+  hullGrad.addColorStop(1, '#686F76');
+  ctx.fillStyle = hullGrad;
+  ctx.fill();
+
+  ctx.save();
+  definePath();
+  ctx.clip();
+
+  // Subtle dorsal crown sheen + civil regional livery cheatline (burgundy/ochre)
+  ctx.fillStyle = 'rgba(245, 248, 250, 0.22)';
+  ctx.fillRect(xStart, -12, xEnd - xStart, 24);
+
+  ctx.fillStyle = 'rgba(138, 58, 43, 0.84)';
+  ctx.fillRect(xStart, -31, xEnd - xStart, 6);
+  ctx.fillRect(xStart, 25, xEnd - xStart, 6);
+
+  ctx.fillStyle = 'rgba(176, 132, 68, 0.72)';
+  ctx.fillRect(xStart, -24.5, xEnd - xStart, 2.2);
+  ctx.fillRect(xStart, 22.3, xEnd - xStart, 2.2);
+
+  // Structural panel seams & skin rivets
+  ctx.strokeStyle = 'rgba(32, 36, 40, 0.42)';
+  ctx.lineWidth = 1.1;
+  for (let sx = Math.ceil(xStart / 46) * 46; sx < xEnd; sx += 46) {
+    ctx.beginPath();
+    ctx.moveTo(sx, -halfWidth - 2);
+    ctx.lineTo(sx, halfWidth + 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(240, 244, 248, 0.45)';
+  drawRivetsAlongLine(ctx, xStart + 12, -16, xEnd - 12, -16, 14, 0.85);
+  drawRivetsAlongLine(ctx, xStart + 12, 16, xEnd - 12, 16, 14, 0.85);
+}
+
+function drawOvalCabinWindows(
+  ctx: CanvasRenderingContext2D,
+  xs: number[],
+  offsetsY: number[] = [-31, 25]
+): void {
+  for (const wx of xs) {
+    for (const wy of offsetsY) {
+      ctx.fillStyle = '#181E24';
+      ctx.beginPath();
+      ctx.ellipse(wx, wy + 3, 5.5, 3.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#4B5259';
+      ctx.lineWidth = 1.05;
+      ctx.stroke();
+    }
+  }
+}
+
 function drawFuselage(
   ctx: CanvasRenderingContext2D,
   snowy: boolean,
   autumnOrWinter: boolean
 ): void {
-  // Impact skid gouge / churned ash trench beneath fuselage
+  // Subtle impact skid gouge / churned earth beneath broken airframe sections
   ctx.save();
-  const trenchGrad = ctx.createLinearGradient(-290, 0, 290, 0);
-  trenchGrad.addColorStop(0, 'rgba(14, 12, 10, 0.56)');
-  trenchGrad.addColorStop(0.65, 'rgba(18, 15, 12, 0.42)');
+  const trenchGrad = ctx.createLinearGradient(-350, 0, 320, 0);
+  trenchGrad.addColorStop(0, 'rgba(14, 12, 10, 0)');
+  trenchGrad.addColorStop(0.2, 'rgba(16, 13, 11, 0.48)');
+  trenchGrad.addColorStop(0.75, 'rgba(14, 12, 10, 0.56)');
   trenchGrad.addColorStop(1, 'rgba(18, 15, 12, 0)');
   ctx.fillStyle = trenchGrad;
   ctx.beginPath();
-  ctx.ellipse(-35, 8, 295, 68, -0.02, 0, Math.PI * 2);
+  ctx.ellipse(-20, 8, 345, 62, -0.02, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // Ambient drop shadow
-  drawShadowEllipse(ctx, 8, 11, 256, 56, 0.42);
+  // --- SECTION 1: Settled aft cabin & sheared empennage stub ---
+  ctx.save();
+  ctx.translate(-228, -10);
+  ctx.rotate(-0.14);
+  drawShadowEllipse(ctx, 4, 8, 86, 38, 0.38);
 
-  // Port & starboard sheared wing-root stubs protruding from center fuselage
+  // Sheared horizontal stabilizer stub on port side
+  ctx.fillStyle = '#AEB5BC';
+  ctx.strokeStyle = '#181C20';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-64, -18);
+  ctx.lineTo(-22, -26);
+  ctx.lineTo(-32, -62);
+  ctx.lineTo(-58, -56);
+  ctx.lineTo(-68, -42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  const defineAftPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(-78, -22);
+    ctx.lineTo(-84, -6);
+    ctx.lineTo(-76, 14);
+    ctx.lineTo(-68, 24);
+    ctx.lineTo(64, 38);
+    ctx.lineTo(74, 16);
+    ctx.lineTo(62, -4);
+    ctx.lineTo(72, -24);
+    ctx.lineTo(58, -36);
+    ctx.closePath();
+  };
+  drawCivilHullBase(ctx, defineAftPath, 40, -86, 78);
+  drawOvalCabinWindows(ctx, [-30, 0, 30], [-27, 21]);
+
+  // Torn forward break ribs
+  ctx.fillStyle = '#232220';
+  ctx.beginPath();
+  ctx.ellipse(66, 0, 14, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#8F7E3D';
+  ctx.lineWidth = 1.6;
+  for (const ry of [-18, -6, 6, 18]) {
+    ctx.beginPath();
+    ctx.moveTo(52, ry);
+    ctx.lineTo(72, ry * 0.9);
+    ctx.stroke();
+  }
+  // Vertical stabilizer fin root shadow along aft dorsal spine
+  ctx.fillStyle = '#8A3A2B';
+  ctx.fillRect(-72, -5, 42, 10);
+  ctx.strokeStyle = '#191C20';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(-72, -5, 42, 10);
+
+  if (snowy) {
+    ctx.beginPath();
+    ctx.ellipse(-6, -12, 48, 12, 0.05, 0, Math.PI * 2);
+    drawSnowDustingPath(ctx, 0.34);
+  }
+  ctx.restore();
+  defineAftPath();
+  ctx.strokeStyle = '#181B1E';
+  ctx.lineWidth = 2.1;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+
+  // --- SECTION 2: Center wing-box cabin section ---
+  ctx.save();
+  ctx.translate(-32, 2);
+  ctx.rotate(0.03);
+  drawShadowEllipse(ctx, 6, 10, 118, 52, 0.42);
+
+  // Port & starboard sheared civil wing-root stubs
   for (const side of [-1, 1]) {
     ctx.save();
-    ctx.fillStyle = '#5B6166';
+    ctx.fillStyle = '#9BA2A9';
     ctx.strokeStyle = '#181B1E';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(-24, side * 42);
-    ctx.lineTo(52, side * 42);
-    ctx.lineTo(38, side * 72);
-    ctx.lineTo(-10, side * 75);
-    ctx.lineTo(-16, side * 66);
-    ctx.lineTo(-26, side * 62);
+    ctx.moveTo(-30, side * 40);
+    ctx.lineTo(42, side * 40);
+    ctx.lineTo(30, side * 69);
+    ctx.lineTo(-18, side * 72);
+    ctx.lineTo(-24, side * 61);
+    ctx.lineTo(-34, side * 56);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Zinc-chromate primer & torn spar ribs inside sheared stub edge
     ctx.strokeStyle = '#8F7E3D';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.1;
     ctx.beginPath();
-    ctx.moveTo(-12, side * 69);
-    ctx.lineTo(34, side * 67);
+    ctx.moveTo(-18, side * 66);
+    ctx.lineTo(26, side * 64);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Main aluminum airframe body (aft break at x=-225 .. nose cone at x=+272)
-  const defineBodyPath = () => {
+  const defineMidPath = () => {
     ctx.beginPath();
-    ctx.moveTo(-222, -39);
-    // Jagged torn aft bulkhead
-    ctx.lineTo(-234, -22);
-    ctx.lineTo(-220, -6);
-    ctx.lineTo(-236, 12);
-    ctx.lineTo(-221, 34);
-    ctx.lineTo(-210, 41);
-    // Starboard flank forward to tapered nose
-    ctx.lineTo(154, 46);
-    ctx.quadraticCurveTo(234, 34, 272, 0);
-    // Port flank back to aft break
-    ctx.quadraticCurveTo(234, -34, 154, -46);
-    ctx.lineTo(-222, -39);
+    ctx.moveTo(-102, -39);
+    ctx.lineTo(-114, -18);
+    ctx.lineTo(-100, 0);
+    ctx.lineTo(-112, 20);
+    ctx.lineTo(-98, 40);
+    ctx.lineTo(94, 42);
+    ctx.lineTo(106, 22);
+    ctx.lineTo(92, 0);
+    ctx.lineTo(104, -22);
+    ctx.lineTo(92, -41);
     ctx.closePath();
   };
+  drawCivilHullBase(ctx, defineMidPath, 44, -118, 110);
 
-  defineBodyPath();
-  const hullGrad = ctx.createLinearGradient(0, -48, 0, 48);
-  hullGrad.addColorStop(0, '#4E5359');
-  hullGrad.addColorStop(0.28, '#7A8087');
-  hullGrad.addColorStop(0.5, '#969DA4');
-  hullGrad.addColorStop(0.75, '#6C7278');
-  hullGrad.addColorStop(1, '#44484D');
-  ctx.fillStyle = hullGrad;
-  ctx.fill();
+  // Overwing emergency exit hatch & wing-box roof fairing
+  ctx.fillStyle = 'rgba(196, 202, 209, 0.72)';
+  ctx.fillRect(-38, -22, 76, 44);
+  ctx.strokeStyle = 'rgba(30, 34, 38, 0.7)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(-38, -22, 76, 44);
 
-  ctx.save();
-  defineBodyPath();
-  ctx.clip();
-
-  // Olive-drab/slate fuselage trim stripe + center roof spine walkway
-  ctx.fillStyle = 'rgba(54, 64, 52, 0.72)';
-  ctx.fillRect(-235, -34, 415, 7);
-  ctx.fillRect(-235, 27, 415, 7);
-
-  // Darkened fuselage dorsal hatch & wing-box plate
-  ctx.fillStyle = 'rgba(42, 46, 51, 0.78)';
-  ctx.fillRect(-52, -24, 108, 48);
-  ctx.strokeStyle = 'rgba(20, 22, 24, 0.85)';
-  ctx.lineWidth = 1.6;
-  ctx.strokeRect(-52, -24, 108, 48);
-
-  // Exposed internal stringers & floor ribs in torn aft bay
-  ctx.fillStyle = '#242220';
-  ctx.beginPath();
-  ctx.ellipse(-215, 0, 28, 34, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#7F723B';
-  ctx.lineWidth = 1.8;
-  for (const ry of [-22, -10, 4, 18]) {
+  // Exposed interior ribs at both torn cabin ends
+  for (const endX of [-102, 95]) {
+    ctx.fillStyle = '#22211F';
     ctx.beginPath();
-    ctx.moveTo(-234, ry);
-    ctx.lineTo(-194, ry * 0.85);
-    ctx.stroke();
-  }
-
-  // Structural fuselage bulkhead rings / panel seams
-  ctx.strokeStyle = 'rgba(24, 27, 30, 0.65)';
-  ctx.lineWidth = 1.3;
-  for (const sx of [-170, -118, -64, -10, 44, 98, 152, 204]) {
-    ctx.beginPath();
-    ctx.moveTo(sx, -48);
-    ctx.lineTo(sx, 48);
-    ctx.stroke();
-  }
-  // Longitudinal skin seam
-  ctx.strokeStyle = 'rgba(24, 27, 30, 0.45)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(-210, -16);
-  ctx.lineTo(195, -16);
-  ctx.moveTo(-210, 16);
-  ctx.lineTo(195, 16);
-  ctx.stroke();
-
-  // Rivet rows along major seams & dorsal crown
-  ctx.fillStyle = 'rgba(218, 224, 230, 0.5)';
-  for (const sx of [-167, -115, -61, 47, 101, 155]) {
-    drawRivetsAlongLine(ctx, sx, -40, sx, 40, 10, 0.9);
-  }
-  drawRivetsAlongLine(ctx, -195, -18, 175, -18, 14, 0.85);
-  drawRivetsAlongLine(ctx, -195, 18, 175, 18, 14, 0.85);
-
-  // Cabin windows along port & starboard shoulders
-  for (let wx = -152; wx <= 122; wx += 26) {
-    for (const wy of [-32, 25]) {
-      ctx.fillStyle = '#191E22';
-      ctx.fillRect(wx, wy, 12, 7);
-      ctx.strokeStyle = '#33383D';
-      ctx.lineWidth = 0.9;
-      ctx.strokeRect(wx, wy, 12, 7);
+    ctx.ellipse(endX, 0, 14, 32, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8B7B3F';
+    ctx.lineWidth = 1.6;
+    for (const ry of [-20, -7, 7, 20]) {
+      ctx.beginPath();
+      ctx.moveTo(endX - 10, ry);
+      ctx.lineTo(endX + 10, ry * 0.9);
+      ctx.stroke();
     }
   }
 
-  // Cockpit glazing & glare shield at nose (+166..+224)
-  ctx.fillStyle = '#1B2228';
-  ctx.beginPath();
-  ctx.moveTo(168, -28);
-  ctx.quadraticCurveTo(214, -22, 228, -4);
-  ctx.lineTo(228, 4);
-  ctx.quadraticCurveTo(214, 22, 168, 28);
-  ctx.quadraticCurveTo(182, 0, 168, -28);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#39424B';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
+  drawOvalCabinWindows(ctx, [-68, -42, -16, 10, 36, 62]);
 
-  // Window mullions & cracked glass glint
-  ctx.strokeStyle = '#6A7178';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(186, -24);
-  ctx.lineTo(222, -3);
-  ctx.moveTo(186, 24);
-  ctx.lineTo(222, 3);
-  ctx.moveTo(174, 0);
-  ctx.lineTo(229, 0);
-  ctx.stroke();
-
-  // Nose radome cone seam
-  ctx.strokeStyle = '#25292E';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(240, -24);
-  ctx.quadraticCurveTo(234, 0, 240, 24);
-  ctx.stroke();
-
-  // Fire & soot scorch blotches across starboard mid-hull and torn aft section
-  const soot1 = ctx.createRadialGradient(-85, 14, 4, -85, 14, 72);
-  soot1.addColorStop(0, 'rgba(18, 15, 12, 0.85)');
-  soot1.addColorStop(0.55, 'rgba(26, 21, 16, 0.55)');
-  soot1.addColorStop(1, 'rgba(26, 21, 16, 0)');
-  ctx.fillStyle = soot1;
-  ctx.fillRect(-165, -52, 160, 108);
-
-  const soot2 = ctx.createRadialGradient(92, -6, 6, 92, -6, 56);
-  soot2.addColorStop(0, 'rgba(16, 14, 12, 0.78)');
-  soot2.addColorStop(0.65, 'rgba(30, 23, 17, 0.35)');
-  soot2.addColorStop(1, 'rgba(30, 23, 17, 0)');
-  ctx.fillStyle = soot2;
-  ctx.fillRect(30, -52, 130, 104);
+  // Soot & fire charring on starboard mid-cabin
+  const sootMid = ctx.createRadialGradient(-24, 18, 4, -24, 18, 56);
+  sootMid.addColorStop(0, 'rgba(18, 15, 12, 0.84)');
+  sootMid.addColorStop(0.58, 'rgba(28, 22, 17, 0.45)');
+  sootMid.addColorStop(1, 'rgba(28, 22, 17, 0)');
+  ctx.fillStyle = sootMid;
+  ctx.fillRect(-90, -45, 130, 96);
 
   if (snowy) {
     ctx.beginPath();
-    ctx.ellipse(10, -14, 155, 22, 0.03, 0, Math.PI * 2);
+    ctx.ellipse(2, -10, 74, 16, 0.02, 0, Math.PI * 2);
     drawSnowDustingPath(ctx, 0.36);
-    ctx.beginPath();
-    ctx.ellipse(195, -6, 38, 15, 0, 0, Math.PI * 2);
-    drawSnowDustingPath(ctx, 0.32);
   } else if (autumnOrWinter) {
-    // Faint pine needle accumulation along lee flank
-    ctx.fillStyle = 'rgba(72, 56, 34, 0.25)';
+    ctx.fillStyle = 'rgba(72, 56, 34, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(-40, 24, 80, 10, 0.04, 0, Math.PI * 2);
+    ctx.ellipse(-10, 22, 58, 9, 0.04, 0, Math.PI * 2);
     ctx.fill();
   }
-
   ctx.restore();
-
-  // Crisp exterior hull ink rim
-  defineBodyPath();
-  ctx.strokeStyle = '#15181B';
-  ctx.lineWidth = 2.4;
+  defineMidPath();
+  ctx.strokeStyle = '#171A1D';
+  ctx.lineWidth = 2.3;
   ctx.lineJoin = 'round';
   ctx.stroke();
+  ctx.restore();
+
+  // --- SECTION 3: Forward cabin & civil cockpit nose ---
+  ctx.save();
+  ctx.translate(182, 10);
+  ctx.rotate(-0.08);
+  drawShadowEllipse(ctx, 5, 8, 98, 44, 0.4);
+
+  const defineNosePath = () => {
+    ctx.beginPath();
+    ctx.moveTo(-78, -40);
+    ctx.lineTo(-90, -20);
+    ctx.lineTo(-76, 2);
+    ctx.lineTo(-88, 22);
+    ctx.lineTo(-74, 41);
+    ctx.lineTo(14, 42);
+    ctx.quadraticCurveTo(84, 31, 112, 0);
+    ctx.quadraticCurveTo(84, -31, 14, -42);
+    ctx.closePath();
+  };
+  drawCivilHullBase(ctx, defineNosePath, 44, -92, 114);
+
+  // Torn aft break of nose section
+  ctx.fillStyle = '#23211F';
+  ctx.beginPath();
+  ctx.ellipse(-78, 0, 14, 33, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#8F7E3D';
+  ctx.lineWidth = 1.6;
+  for (const ry of [-20, -7, 7, 20]) {
+    ctx.beginPath();
+    ctx.moveTo(-88, ry);
+    ctx.lineTo(-68, ry * 0.88);
+    ctx.stroke();
+  }
+
+  // Forward passenger windows & open L1 boarding door threshold
+  drawOvalCabinWindows(ctx, [-44, -18]);
+  ctx.fillStyle = '#282D32';
+  ctx.fillRect(-4, -42, 16, 12);
+  ctx.strokeStyle = '#535B63';
+  ctx.lineWidth = 1.1;
+  ctx.strokeRect(-4, -42, 16, 12);
+
+  // Civil airliner / commuter cockpit glazing
+  ctx.fillStyle = '#1B242B';
+  ctx.beginPath();
+  ctx.moveTo(22, -26);
+  ctx.quadraticCurveTo(64, -20, 76, -4);
+  ctx.lineTo(76, 4);
+  ctx.quadraticCurveTo(64, 20, 22, 26);
+  ctx.quadraticCurveTo(34, 0, 22, -26);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#4B555F';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Window mullions & cracked glass highlight
+  ctx.strokeStyle = '#8B949D';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(38, -22);
+  ctx.lineTo(70, -3);
+  ctx.moveTo(38, 22);
+  ctx.lineTo(70, 3);
+  ctx.moveTo(28, 0);
+  ctx.lineTo(77, 0);
+  ctx.stroke();
+
+  // Weather radar radome nose cap
+  ctx.fillStyle = '#33383E';
+  ctx.beginPath();
+  ctx.moveTo(86, -21);
+  ctx.quadraticCurveTo(106, -12, 112, 0);
+  ctx.quadraticCurveTo(106, 12, 86, 21);
+  ctx.quadraticCurveTo(80, 0, 86, -21);
+  ctx.closePath();
+  ctx.fill();
+
+  const sootNose = ctx.createRadialGradient(-30, -12, 5, -30, -12, 46);
+  sootNose.addColorStop(0, 'rgba(18, 15, 12, 0.72)');
+  sootNose.addColorStop(1, 'rgba(18, 15, 12, 0)');
+  ctx.fillStyle = sootNose;
+  ctx.fillRect(-85, -45, 95, 76);
+
+  if (snowy) {
+    ctx.beginPath();
+    ctx.ellipse(24, -6, 42, 14, 0, 0, Math.PI * 2);
+    drawSnowDustingPath(ctx, 0.34);
+  }
+  ctx.restore();
+  defineNosePath();
+  ctx.strokeStyle = '#171A1D';
+  ctx.lineWidth = 2.3;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawWing(ctx: CanvasRenderingContext2D, snowy: boolean): void {
@@ -277,16 +409,14 @@ function drawWing(ctx: CanvasRenderingContext2D, snowy: boolean): void {
 
   const defineWingPath = () => {
     ctx.beginPath();
-    // Sheared inner wing root (-174) tapering toward wingtip (+170)
+    // Sheared inner wing root (-174) tapering toward civil wingtip (+170)
     ctx.moveTo(-174, -22);
     ctx.lineTo(-162, -9);
     ctx.lineTo(-172, 6);
     ctx.lineTo(-164, 22);
-    // Trailing edge with flap step
     ctx.lineTo(42, 24);
     ctx.lineTo(152, 14);
     ctx.quadraticCurveTo(174, 8, 172, -6);
-    // Leading edge back to root
     ctx.lineTo(148, -22);
     ctx.lineTo(-174, -22);
     ctx.closePath();
@@ -294,10 +424,10 @@ function drawWing(ctx: CanvasRenderingContext2D, snowy: boolean): void {
 
   defineWingPath();
   const grad = ctx.createLinearGradient(0, -24, 0, 26);
-  grad.addColorStop(0, '#8A9096');
-  grad.addColorStop(0.35, '#71777D');
-  grad.addColorStop(0.85, '#545A60');
-  grad.addColorStop(1, '#3D4247');
+  grad.addColorStop(0, '#CBD0D6');
+  grad.addColorStop(0.35, '#AEB5BC');
+  grad.addColorStop(0.85, '#828991');
+  grad.addColorStop(1, '#5D636A');
   ctx.fillStyle = grad;
   ctx.fill();
 
@@ -305,12 +435,12 @@ function drawWing(ctx: CanvasRenderingContext2D, snowy: boolean): void {
   defineWingPath();
   ctx.clip();
 
-  // Leading edge anti-ice boot strip
-  ctx.fillStyle = '#2B2F33';
-  ctx.fillRect(-176, -24, 345, 7);
+  // Leading edge black de-ice boot strip
+  ctx.fillStyle = '#25282C';
+  ctx.fillRect(-176, -24, 345, 6);
 
-  // Flap & aileron panel divisions + actuator fairings
-  ctx.strokeStyle = 'rgba(22, 25, 28, 0.72)';
+  // Flap & aileron divisions + actuator fairings
+  ctx.strokeStyle = 'rgba(26, 29, 32, 0.65)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(-162, 10);
@@ -324,9 +454,11 @@ function drawWing(ctx: CanvasRenderingContext2D, snowy: boolean): void {
     ctx.stroke();
   }
 
-  // Olive-red hazard stencil stripe near wing root
-  ctx.fillStyle = 'rgba(116, 52, 42, 0.68)';
-  ctx.fillRect(-142, -8, 68, 4);
+  // Civil wingtip trim & registration accent
+  ctx.fillStyle = 'rgba(138, 58, 43, 0.78)';
+  ctx.fillRect(122, -16, 48, 30);
+  ctx.fillStyle = 'rgba(138, 58, 43, 0.58)';
+  ctx.fillRect(-142, -8, 64, 4);
 
   // Zinc-chromate exposed spar ribs along sheared root break
   ctx.strokeStyle = '#92813F';
@@ -341,16 +473,16 @@ function drawWing(ctx: CanvasRenderingContext2D, snowy: boolean): void {
   ctx.stroke();
 
   // Rivets
-  ctx.fillStyle = 'rgba(218, 224, 230, 0.45)';
+  ctx.fillStyle = 'rgba(240, 244, 248, 0.45)';
   drawRivetsAlongLine(ctx, -155, -14, 145, -14, 14, 0.85);
   drawRivetsAlongLine(ctx, -155, 8, 150, 3, 14, 0.85);
 
-  // Scorch marks
-  const soot = ctx.createRadialGradient(-90, 2, 4, -90, 2, 64);
-  soot.addColorStop(0, 'rgba(18, 15, 12, 0.8)');
+  // Subtle fuel soot near wing root break
+  const soot = ctx.createRadialGradient(-105, 2, 4, -105, 2, 54);
+  soot.addColorStop(0, 'rgba(18, 15, 12, 0.76)');
   soot.addColorStop(1, 'rgba(18, 15, 12, 0)');
   ctx.fillStyle = soot;
-  ctx.fillRect(-165, -28, 140, 56);
+  ctx.fillRect(-165, -28, 120, 56);
 
   if (snowy) {
     ctx.beginPath();
@@ -361,7 +493,7 @@ function drawWing(ctx: CanvasRenderingContext2D, snowy: boolean): void {
   ctx.restore();
 
   defineWingPath();
-  ctx.strokeStyle = '#16191C';
+  ctx.strokeStyle = '#181B1E';
   ctx.lineWidth = 2.1;
   ctx.lineJoin = 'round';
   ctx.stroke();
@@ -377,13 +509,12 @@ function drawJunkPiece(
   const scale = 0.88 + rng() * 0.32;
   ctx.scale(scale, scale);
 
-  // Soft scorched soil halo under metal fragments
   drawShadowEllipse(ctx, 2, 3, 24, 14, 0.3);
 
   if (variant === 0) {
-    // Twisted corrugated fuselage sheet with rivet holes & soot
-    ctx.fillStyle = '#6C7176';
-    ctx.strokeStyle = '#1A1C1E';
+    // Torn white/silver civil cabin skin panel with burgundy livery stripe
+    ctx.fillStyle = '#B8BFC6';
+    ctx.strokeStyle = '#1C1F22';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(-22, -10);
@@ -395,59 +526,54 @@ function drawJunkPiece(
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(28, 30, 32, 0.65)';
-    ctx.lineWidth = 1.1;
+    ctx.fillStyle = '#8A3A2B';
+    ctx.fillRect(-19, -3, 36, 4);
+    ctx.fillStyle = 'rgba(18, 15, 12, 0.45)';
     ctx.beginPath();
-    ctx.moveTo(-16, -4);
-    ctx.lineTo(18, -5);
-    ctx.moveTo(-15, 3);
-    ctx.lineTo(17, 4);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(18, 15, 12, 0.55)';
-    ctx.beginPath();
-    ctx.arc(8, 2, 9, 0, Math.PI * 2);
+    ctx.arc(8, 2, 8, 0, Math.PI * 2);
     ctx.fill();
   } else if (variant === 1) {
-    // Torn passenger seat cushion + bent tubular aluminum frame
-    ctx.strokeStyle = '#4A4E54';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(-16, -9);
-    ctx.lineTo(16, -9);
-    ctx.lineTo(18, 10);
-    ctx.lineTo(-14, 10);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fillStyle = '#3B4249';
+    // Double passenger cabin seat assembly
+    ctx.strokeStyle = '#53585E';
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(-16, -10, 32, 20);
+    ctx.fillStyle = '#334556';
     ctx.strokeStyle = '#17191C';
-    ctx.lineWidth = 1.4;
-    ctx.fillRect(-13, -7, 25, 15);
-    ctx.strokeRect(-13, -7, 25, 15);
-    // Exposed foam rip
-    ctx.fillStyle = '#9C8F6A';
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(-14, -8, 12, 16);
+    ctx.strokeRect(-14, -8, 12, 16);
+    ctx.fillRect(2, -8, 12, 16);
+    ctx.strokeRect(2, -8, 12, 16);
+    ctx.fillStyle = '#9E906B';
     ctx.beginPath();
-    ctx.ellipse(2, -1, 5, 3, 0.4, 0, Math.PI * 2);
+    ctx.ellipse(6, -1, 4, 2.5, 0.3, 0, Math.PI * 2);
     ctx.fill();
   } else if (variant === 2) {
-    // Crushed inspection hatch / baggage door with olive stripe & latch
-    ctx.fillStyle = '#60666B';
-    ctx.strokeStyle = '#171A1D';
+    // Civil cabin emergency exit door with oval viewport
+    ctx.fillStyle = '#C0C6CC';
+    ctx.strokeStyle = '#191C1F';
     ctx.lineWidth = 1.6;
-    ctx.fillRect(-19, -12, 38, 24);
-    ctx.strokeRect(-19, -12, 38, 24);
-    ctx.fillStyle = '#7F7038';
-    ctx.fillRect(-19, -12, 6, 24);
-    ctx.fillStyle = '#25282B';
-    ctx.fillRect(6, -3, 8, 6);
+    ctx.beginPath();
+    ctx.roundRect(-18, -11, 36, 22, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#8A3A2B';
+    ctx.fillRect(-18, 4, 36, 4);
+    ctx.fillStyle = '#1B2228';
+    ctx.beginPath();
+    ctx.ellipse(-4, -3, 5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2A2D30';
+    ctx.fillRect(8, -6, 6, 4);
   } else if (variant === 3) {
-    // Curved engine cowling shroud arc + charred cable loop
+    // Split turboprop/cowling fairing & coiled wiring harness
     ctx.strokeStyle = '#242220';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(-16, 4);
     ctx.quadraticCurveTo(0, 14, 17, 2);
     ctx.stroke();
-    ctx.fillStyle = '#53585D';
+    ctx.fillStyle = '#AEB5BC';
     ctx.strokeStyle = '#181B1E';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -457,24 +583,17 @@ function drawJunkPiece(
     ctx.fill();
     ctx.stroke();
   } else {
-    // Sheared control tab + primer edge
-    ctx.fillStyle = '#595E63';
-    ctx.strokeStyle = '#181B1E';
+    // Burst open hard-shell suitcase & spilled clothes fold
+    ctx.fillStyle = '#4B3E36';
+    ctx.strokeStyle = '#1A1614';
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-20, -7);
-    ctx.lineTo(18, -4);
-    ctx.lineTo(20, 6);
-    ctx.lineTo(-14, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = '#8F7E3D';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-18, -6);
-    ctx.lineTo(-14, 8);
-    ctx.stroke();
+    ctx.fillRect(-16, -10, 18, 20);
+    ctx.strokeRect(-16, -10, 18, 20);
+    ctx.fillStyle = '#5E4F45';
+    ctx.fillRect(1, -9, 14, 18);
+    ctx.strokeRect(1, -9, 14, 18);
+    ctx.fillStyle = '#8C7E6D';
+    ctx.fillRect(-11, -5, 10, 10);
   }
 
   if (snowy) {
@@ -484,11 +603,12 @@ function drawJunkPiece(
   }
 }
 
-function drawLuggageItem(
+export function drawLuggageItem(
   ctx: CanvasRenderingContext2D,
   type: string,
   seed: number,
-  snowy: boolean
+  snowy: boolean,
+  isOpen = false
 ): void {
   const rng = mulberry32(seed);
 
@@ -514,24 +634,43 @@ function drawLuggageItem(
     ctx.fill();
     ctx.stroke();
 
-    // Top storm flap + compression straps
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.beginPath();
-    ctx.roundRect(-11, -11, 22, 14, 4);
-    ctx.fill();
-    ctx.strokeStyle = '#20221E';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-6, -12);
-    ctx.lineTo(-6, 12);
-    ctx.moveTo(6, -12);
-    ctx.lineTo(6, 12);
-    ctx.stroke();
+    if (isOpen) {
+      // Exposed dark pack throat & unbuckled storm flap folded back
+      ctx.fillStyle = '#141512';
+      ctx.beginPath();
+      ctx.roundRect(-9, -6, 18, 15, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#2B2D26';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
 
-    // Brass buckles + bedroll lashed at bottom
-    ctx.fillStyle = '#A8915C';
-    ctx.fillRect(-7.5, 2, 3, 3);
-    ctx.fillRect(4.5, 2, 3, 3);
+      ctx.fillStyle = base;
+      ctx.strokeStyle = '#171916';
+      ctx.beginPath();
+      ctx.roundRect(-11, -21, 22, 13, 4);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Top storm flap + compression straps
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.beginPath();
+      ctx.roundRect(-11, -11, 22, 14, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#20221E';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -12);
+      ctx.lineTo(-6, 12);
+      ctx.moveTo(6, -12);
+      ctx.lineTo(6, 12);
+      ctx.stroke();
+
+      // Brass buckles + bedroll lashed at bottom
+      ctx.fillStyle = '#A8915C';
+      ctx.fillRect(-7.5, 2, 3, 3);
+      ctx.fillRect(4.5, 2, 3, 3);
+    }
+
     ctx.fillStyle = '#6B5C47';
     ctx.strokeStyle = '#1C1814';
     ctx.lineWidth = 1.2;
@@ -567,32 +706,190 @@ function drawLuggageItem(
     ctx.fill();
     ctx.stroke();
 
-    // Molded ribs / leather corner straps
-    ctx.strokeStyle = 'rgba(20, 22, 24, 0.45)';
-    ctx.lineWidth = 1.4;
-    for (const rx of [-hw * 0.42, 0, hw * 0.42]) {
+    if (isOpen) {
+      // Open dark interior bay + hinged lid propped back
+      ctx.fillStyle = '#141517';
+      ctx.fillRect(-hw + 3, -hh + 3, w - 6, h - 6);
+      ctx.strokeStyle = '#3B3934';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(-hw + 3, -hh + 3, w - 6, h - 6);
+
+      // Fabric liner fold inside open case
+      ctx.fillStyle = '#6D6557';
+      ctx.fillRect(-hw + 5, -hh + 5, w * 0.42, h - 10);
+
+      // Propped lid shifted upward
+      ctx.fillStyle = shell;
+      ctx.strokeStyle = '#181A1D';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(rx, -hh + 3);
-      ctx.lineTo(rx, hh - 3);
+      ctx.roundRect(-hw + 1, -hh - h * 0.58, w - 2, h * 0.6, 3);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Molded ribs / leather corner straps
+      ctx.strokeStyle = 'rgba(20, 22, 24, 0.45)';
+      ctx.lineWidth = 1.4;
+      for (const rx of [-hw * 0.42, 0, hw * 0.42]) {
+        ctx.beginPath();
+        ctx.moveTo(rx, -hh + 3);
+        ctx.lineTo(rx, hh - 3);
+        ctx.stroke();
+      }
+
+      // Center belt strap & metal latches
+      ctx.fillStyle = '#2B241E';
+      ctx.fillRect(-hw + 3, -2, w - 6, 4);
+      ctx.fillStyle = '#B8A575';
+      ctx.fillRect(-hw * 0.52, -3, 4, 6);
+      ctx.fillRect(hw * 0.52 - 4, -3, 4, 6);
+
+      // Cream baggage claim tag near corner
+      ctx.fillStyle = '#C9BF9D';
+      ctx.fillRect(hw - 10, -hh + 3, 6, 4);
+    }
+  }
+
+  if (snowy && !isOpen) {
+    ctx.beginPath();
+    ctx.ellipse(-2, -2, 10, 6, 0.15, 0, Math.PI * 2);
+    drawSnowDustingPath(ctx, 0.32);
+  }
+}
+
+export function drawCaixotesItem(
+  ctx: CanvasRenderingContext2D,
+  snowy: boolean,
+  isOpen = false
+): void {
+  // Primary weathered wooden supply crate + secondary angled crate
+  drawShadowEllipse(ctx, 3, 5, 52, 40, 0.36);
+
+  ctx.fillStyle = '#5E4429';
+  ctx.strokeStyle = '#241A0F';
+  ctx.lineWidth = 2.2;
+  ctx.fillRect(-46, -34, 66, 54);
+  ctx.strokeRect(-46, -34, 66, 54);
+
+  if (isOpen) {
+    // Open interior dark recess
+    ctx.fillStyle = '#181410';
+    ctx.fillRect(-41, -29, 56, 44);
+    ctx.strokeStyle = '#3B2B1B';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(-41, -29, 56, 44);
+
+    // Propped wooden lid shifted north-west
+    ctx.save();
+    ctx.translate(-6, -38);
+    ctx.rotate(-0.18);
+    ctx.fillStyle = '#6B4F31';
+    ctx.strokeStyle = '#241A0F';
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(-30, -10, 62, 18);
+    ctx.strokeRect(-30, -10, 62, 18);
+    ctx.restore();
+  } else {
+    // Individual lid slats & diagonal brace
+    ctx.strokeStyle = '#332414';
+    ctx.lineWidth = 1.5;
+    for (const py of [-18, -2, 12]) {
+      ctx.beginPath();
+      ctx.moveTo(-46, py);
+      ctx.lineTo(20, py);
       ctx.stroke();
     }
+    ctx.beginPath();
+    ctx.moveTo(-44, -32);
+    ctx.lineTo(18, 18);
+    ctx.stroke();
+  }
 
-    // Center belt strap & metal latches
-    ctx.fillStyle = '#2B241E';
-    ctx.fillRect(-hw + 3, -2, w - 6, 4);
-    ctx.fillStyle = '#B8A575';
-    ctx.fillRect(-hw * 0.52, -3, 4, 6);
-    ctx.fillRect(hw * 0.52 - 4, -3, 4, 6);
+  // Tilted smaller crate beside it
+  ctx.save();
+  ctx.translate(28, 10);
+  ctx.rotate(0.28);
+  ctx.fillStyle = '#4F3821';
+  ctx.strokeStyle = '#22180E';
+  ctx.lineWidth = 2;
+  ctx.fillRect(-20, -18, 40, 36);
+  ctx.strokeRect(-20, -18, 40, 36);
+  ctx.fillStyle = '#8F8267';
+  ctx.fillRect(-12, -4, 24, 5);
+  ctx.restore();
 
-    // Cream baggage claim tag near corner
-    ctx.fillStyle = '#C9BF9D';
-    ctx.fillRect(hw - 10, -hh + 3, 6, 4);
+  if (snowy && !isOpen) {
+    ctx.beginPath();
+    ctx.ellipse(-14, -8, 26, 16, 0, 0, Math.PI * 2);
+    drawSnowDustingPath(ctx, 0.36);
+  }
+}
+
+export function drawInteractivePickupItem(
+  ctx: CanvasRenderingContext2D,
+  visualKind: string,
+  snowy: boolean
+): void {
+  drawShadowEllipse(ctx, 2, 3, 14, 11, 0.34);
+
+  if (visualKind === 'metal_canteen') {
+    // Brushed aluminum field canteen with dark cap & olive web strap
+    ctx.fillStyle = '#3F4A37';
+    ctx.strokeStyle = '#171B14';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(-10, -8, 20, 16);
+    ctx.strokeRect(-10, -8, 20, 16);
+
+    ctx.fillStyle = '#9BA4AD';
+    ctx.strokeStyle = '#1D2126';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-8, -10, 16, 19, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#2B3036';
+    ctx.fillRect(-3.5, -14, 7, 5);
+  } else if (visualKind === 'first_aid_pouch') {
+    // Weathered emergency pouch with faded cross emblem
+    ctx.fillStyle = '#7E352B';
+    ctx.strokeStyle = '#1E110E';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-13, -10, 26, 20, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#E5DFD3';
+    ctx.fillRect(-2, -6, 4, 12);
+    ctx.fillRect(-6, -2, 12, 4);
+  } else {
+    // Field compass (baseplate + dial + lanyard)
+    ctx.strokeStyle = '#2B2620';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-10, 6);
+    ctx.quadraticCurveTo(-15, 13, -6, 14);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(204, 214, 220, 0.72)';
+    ctx.strokeStyle = '#202428';
+    ctx.lineWidth = 1.4;
+    ctx.fillRect(-10, -7, 20, 14);
+    ctx.strokeRect(-10, -7, 20, 14);
+
+    ctx.fillStyle = '#1B2024';
+    ctx.beginPath();
+    ctx.arc(2, 0, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#C85A46';
+    ctx.fillRect(1.2, -4, 1.6, 4);
   }
 
   if (snowy) {
     ctx.beginPath();
-    ctx.ellipse(-2, -2, 10, 6, 0.15, 0, Math.PI * 2);
-    drawSnowDustingPath(ctx, 0.32);
+    ctx.ellipse(-2, -3, 6, 3.5, 0.1, 0, Math.PI * 2);
+    drawSnowDustingPath(ctx, 0.28);
   }
 }
 
@@ -848,47 +1145,7 @@ function drawCampElement(
       drawSnowDustingPath(ctx, 0.36);
     }
   } else if (type === 'caixotes') {
-    // Primary weathered wooden supply crate + secondary angled crate
-    drawShadowEllipse(ctx, 3, 5, 52, 40, 0.36);
-
-    ctx.fillStyle = '#5E4429';
-    ctx.strokeStyle = '#241A0F';
-    ctx.lineWidth = 2.2;
-    ctx.fillRect(-46, -34, 66, 54);
-    ctx.strokeRect(-46, -34, 66, 54);
-
-    // Individual lid slats & diagonal brace
-    ctx.strokeStyle = '#332414';
-    ctx.lineWidth = 1.5;
-    for (const py of [-18, -2, 12]) {
-      ctx.beginPath();
-      ctx.moveTo(-46, py);
-      ctx.lineTo(20, py);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.moveTo(-44, -32);
-    ctx.lineTo(18, 18);
-    ctx.stroke();
-
-    // Tilted smaller crate beside it
-    ctx.save();
-    ctx.translate(28, 10);
-    ctx.rotate(0.28);
-    ctx.fillStyle = '#4F3821';
-    ctx.strokeStyle = '#22180E';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-20, -18, 40, 36);
-    ctx.strokeRect(-20, -18, 40, 36);
-    ctx.fillStyle = '#8F8267';
-    ctx.fillRect(-12, -4, 24, 5);
-    ctx.restore();
-
-    if (snowy) {
-      ctx.beginPath();
-      ctx.ellipse(-14, -8, 26, 16, 0, 0, Math.PI * 2);
-      drawSnowDustingPath(ctx, 0.36);
-    }
+    drawCaixotesItem(ctx, snowy, false);
   } else if (type === 'placa_vardenia') {
     // Fallen / leaning survey sign post + painted metal/enamel plate
     ctx.rotate(-0.22);
@@ -1076,7 +1333,7 @@ export function drawFixedMapDecor(
   for (const part of decor.vehicleParts) {
     const x = toLocalX(part.x);
     const y = toLocalY(part.y);
-    const radius = part.type === 'fus' ? 320 : part.type === 'wing' ? 220 : 64;
+    const radius = part.type === 'fus' ? 420 : part.type === 'wing' ? 220 : 64;
     if (!visible(x, y, radius)) continue;
     ctx.save();
     ctx.translate(x, y);
@@ -1092,19 +1349,24 @@ export function drawFixedMapDecor(
     ctx.restore();
   }
 
-  for (const bag of decor.luggage) {
-    const x = toLocalX(bag.x);
-    const y = toLocalY(bag.y);
-    if (!visible(x, y, 60)) continue;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(bag.angle);
-    const seed = hash32(Math.round(bag.x), Math.round(bag.y), 521);
-    drawLuggageItem(ctx, bag.type, seed, snowy);
-    ctx.restore();
+  if (!options.skipInteractiveContainers) {
+    for (const bag of decor.luggage) {
+      const x = toLocalX(bag.x);
+      const y = toLocalY(bag.y);
+      if (!visible(x, y, 60)) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(bag.angle);
+      const seed = hash32(Math.round(bag.x), Math.round(bag.y), 521);
+      drawLuggageItem(ctx, bag.type, seed, snowy);
+      ctx.restore();
+    }
   }
 
   for (const element of decor.camp) {
+    if (options.skipInteractiveContainers && element.type === 'caixotes') {
+      continue;
+    }
     const x = toLocalX(element.x);
     const y = toLocalY(element.y);
     if (!visible(x, y, 180)) continue;

@@ -24,6 +24,11 @@ import {
   stepStamina,
 } from './movement';
 import {
+  InteractionOutcome,
+  InteractionSystem,
+  populateInteractionSystemFromWorld,
+} from './interaction';
+import {
   GameRunSave,
   SaveSlotRecord,
   loadSaveSlots,
@@ -31,6 +36,7 @@ import {
   switchSavePresetFlagsOnly,
 } from './saves';
 import { TerrainWorld, createTerrainWorld } from './terrain/terrainWorld';
+import { WorldClock } from './worldClock';
 
 export interface WorldPlayerState {
   zoneId: string;
@@ -595,6 +601,8 @@ export interface WorldSystemsHandle {
   getRunSave: () => GameRunSave;
   getZone: () => ZoneDef;
   getTerrain: () => TerrainWorld;
+  getInteractionSystem: () => InteractionSystem;
+  getWorldClock: () => WorldClock;
   dispose: () => void;
 }
 
@@ -654,8 +662,90 @@ export function createWorldSystemsBridge(
     createSimConfig(currentRunSave.character.flags)
   );
 
+  const worldClock = new WorldClock();
+  const interactionSystem = new InteractionSystem({
+    facingTiebreakEpsilonPx:
+      registry.interactions.defaults.facingTiebreakEpsilonPx,
+    pauseOnOutOfRange: registry.interactions.defaults.search.pauseOnOutOfRange,
+    pauseOnClose: registry.interactions.defaults.search.pauseOnClose,
+    defaultItemRevealSec:
+      registry.interactions.defaults.search.defaultItemRevealSec,
+    minSearchSec: registry.interactions.defaults.search.minSearchSec,
+  });
+  populateInteractionSystemFromWorld(interactionSystem, {
+    zone,
+    interactions: registry.interactions,
+    fixedMap,
+    saveState: currentRunSave.interactions,
+  });
+
+  let lastSnapshotKey = '';
+  const buildActorContext = () => {
+    const s = sim.getState();
+    return { x: s.x, y: s.y, facingAngle: s.facingAngle, actorId: 'player' };
+  };
+
+  const emitInteractionSnapshot = (force = false) => {
+    const snapshot = interactionSystem.getSnapshot(buildActorContext());
+    const target = snapshot.target;
+    const key = target
+      ? `${target.id}|${target.open ? 1 : 0}|${target.examined ? 1 : 0}|${target.searchStatus}|${Math.floor(target.searchProgressSec * 20)}|${target.undiscoveredCount}|${Math.round(target.distancePx / 4)}|${target.contents.map((c) => `${c.instanceId}:${c.quantity}`).join(',')}|${snapshot.nearbyIds.join(',')}|${snapshot.pendingTransferCount}`
+      : `none|${snapshot.nearbyCount}|${snapshot.pendingTransferCount}`;
+    if (!force && key === lastSnapshotKey) return;
+    lastSnapshotKey = key;
+    bus.emit('interaction:stateUpdated', snapshot);
+  };
+
+  const applyOutcomeSideEffects = (outcome: InteractionOutcome | null) => {
+    if (!outcome) return;
+    bus.emit('interaction:actionExecuted', outcome);
+    if (!outcome.ok) return;
+
+    for (const transfer of outcome.transferredItems) {
+      bus.emit('interaction:itemTransferred', transfer);
+    }
+
+    currentRunSave = {
+      ...currentRunSave,
+      interactions: interactionSystem.exportSaveState(),
+    };
+
+    if (
+      outcome.objectRemoved ||
+      outcome.action === 'open' ||
+      outcome.action === 'close' ||
+      outcome.action === 'search' ||
+      outcome.action === 'pause_search'
+    ) {
+      bus.emit('interaction:worldObjectsChanged', {
+        objects: interactionSystem.getVisualEntries(),
+      });
+    }
+
+    emitInteractionSnapshot(true);
+  };
+
+  const unsubPause = bus.on('world:pauseChanged', ({ paused }) => {
+    worldClock.setPaused(paused);
+  });
+
   const unsubInput = bus.on('world:input', (input) => {
+    if (worldClock.isPaused()) return;
+    const simDt = worldClock.advance(input.dt);
     const updated = sim.step(input);
+    const actor = {
+      x: updated.x,
+      y: updated.y,
+      facingAngle: updated.facingAngle,
+      actorId: 'player',
+    };
+    const tickResult = interactionSystem.tickSearch(
+      actor,
+      simDt,
+      { isPaused: worldClock.isPaused() },
+      { searcherId: 'player', searchSpeedMultiplier: 1 }
+    );
+
     currentRunSave = {
       ...currentRunSave,
       world: {
@@ -665,8 +755,41 @@ export function createWorldSystemsBridge(
         y: updated.y,
         facingAngle: updated.facingAngle,
       },
+      ...(tickResult.revealedItems.length > 0 ||
+      tickResult.completedObjectIds.length > 0 ||
+      tickResult.pausedObjectIds.length > 0
+        ? { interactions: interactionSystem.exportSaveState() }
+        : {}),
     };
+
     bus.emit('world:stateUpdated', updated);
+
+    if (tickResult.statusChanged) {
+      bus.emit('interaction:worldObjectsChanged', {
+        objects: interactionSystem.getVisualEntries(),
+      });
+    }
+    emitInteractionSnapshot(
+      tickResult.revealedItems.length > 0 || tickResult.statusChanged
+    );
+  });
+
+  const unsubActionRequested = bus.on(
+    'interaction:actionRequested',
+    ({ objectId, action, itemInstanceId }) => {
+      const outcome = interactionSystem.performAction(
+        buildActorContext(),
+        objectId,
+        action,
+        itemInstanceId
+      );
+      applyOutcomeSideEffects(outcome);
+    }
+  );
+
+  const unsubPrimaryRequested = bus.on('interaction:primaryRequested', () => {
+    const outcome = interactionSystem.performPrimaryAction(buildActorContext());
+    applyOutcomeSideEffects(outcome);
   });
 
   const unsubSeason = bus.on('world:seasonChanged', ({ season }) => {
@@ -699,6 +822,10 @@ export function createWorldSystemsBridge(
   );
 
   const unsubSave = bus.on('save:requested', ({ slotIndex }) => {
+    currentRunSave = {
+      ...currentRunSave,
+      interactions: interactionSystem.exportSaveState(),
+    };
     const existingSlots: SaveSlotRecord[] = loadSaveSlots(storage, registry);
     const updatedAtIso = new Date().toISOString();
     const updatedSlots = saveRunToSlot(
@@ -738,8 +865,13 @@ export function createWorldSystemsBridge(
     getRunSave: () => currentRunSave,
     getZone: () => zone,
     getTerrain: () => terrain,
+    getInteractionSystem: () => interactionSystem,
+    getWorldClock: () => worldClock,
     dispose: () => {
+      unsubPause();
       unsubInput();
+      unsubActionRequested();
+      unsubPrimaryRequested();
       unsubSeason();
       unsubCarryLoad();
       unsubConditioning();

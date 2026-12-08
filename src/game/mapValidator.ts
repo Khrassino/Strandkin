@@ -28,6 +28,7 @@ export interface TerrainMapEntry {
   name: LocalizedText;
   material: TerrainMaterialName;
   blocks: boolean;
+  hostsTrees: boolean;
   /** Optional per-id speed override; falls back to terrain_speed.json. */
   speedMultiplier?: number;
   color: string;
@@ -85,16 +86,27 @@ export interface VehiclePartDef {
 }
 
 export interface LuggageDef {
+  id?: string;
   type: string;
   x: number;
   y: number;
   angle: number;
+  loot?: string;
 }
 
 export interface CampElementDef {
+  id?: string;
   type: string;
   x: number;
   y: number;
+}
+
+export interface WindfallClearingDef {
+  id: string;
+  x: number;
+  y: number;
+  radiusPx: number;
+  density: number;
 }
 
 export interface FixedMapSpawn {
@@ -118,10 +130,17 @@ export interface FixedMapData {
   altura: Uint8Array;
   zona: Uint8Array;
   densidade: Uint8Array;
+  /** Precomputed two-pass chamfer distance in 0.01-block (4 m) units to water (0, 1, 3, 4). */
+  distWaterBlocks: Uint16Array;
+  /** Precomputed two-pass chamfer distance in 0.01-block (4 m) units to beach/coast (0, 1, 2). */
+  distBeachOrCoastBlocks: Uint16Array;
+  /** Precomputed two-pass chamfer distance in 0.01-block (4 m) units to open clearing/field (6). */
+  distFieldBlocks: Uint16Array;
   catalog: TerrainMapCatalog;
   rules: FixedMapRules;
   logs: FallenLogDef[];
   ravinas: RavineDef[];
+  windfallClearings: WindfallClearingDef[];
   vehicleParts: VehiclePartDef[];
   luggage: LuggageDef[];
   camp: CampElementDef[];
@@ -338,6 +357,13 @@ export function validateTerrainMapCatalog(
         'Expected a boolean.'
       );
     }
+    if (typeof obj.hostsTrees !== 'boolean') {
+      throw new ContentValidationError(
+        file,
+        `${field}.hostsTrees`,
+        'Expected a boolean.'
+      );
+    }
     const speedMultiplier =
       obj.speedMultiplier === undefined
         ? undefined
@@ -352,6 +378,7 @@ export function validateTerrainMapCatalog(
       name: assertLocalizedText(file, `${field}.name`, obj.name),
       material,
       blocks: obj.blocks,
+      hostsTrees: obj.hostsTrees,
       ...(speedMultiplier === undefined ? {} : { speedMultiplier }),
       color: assertHexColor(file, `${field}.color`, obj.color),
       colorStrength: assertUnitInterval(

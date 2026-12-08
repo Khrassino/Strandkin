@@ -205,6 +205,13 @@ export type TreeVariantId =
   | 'sage_conifer'
   | 'emerald_pine';
 
+export type ShrubSpeciesId =
+  | 'dwarf_birch'
+  | 'willow'
+  | 'juniper'
+  | 'bilberry'
+  | 'cranberry';
+
 export type TreeSeasonId =
   | 'spring'
   | 'summer'
@@ -224,6 +231,8 @@ export const TREE_SNOW_COVERS: readonly TreeSnowCover[] = [
 export interface ZoneTreeDef {
   id: string;
   variant: TreeVariantId;
+  /** Optional boreal shrub / ground-carpet species for non-tree elements. */
+  species?: ShrubSpeciesId;
   x: number;
   y: number;
   /** Collision radius of the trunk, in world pixels. Canopies never collide. */
@@ -315,6 +324,95 @@ export interface ZonesDataCatalog {
   zones: ZoneDef[];
 }
 
+export type InteractiveObjectKind = 'pickup' | 'container' | 'examinable';
+
+export type InteractiveItemCategory =
+  | 'water'
+  | 'food'
+  | 'medical'
+  | 'tool'
+  | 'light'
+  | 'fuel'
+  | 'material'
+  | 'document';
+
+export interface InteractionsSearchDefaultsDef {
+  baseInspectSec: number;
+  defaultItemRevealSec: number;
+  emptyContainerSearchSec: number;
+  minSearchSec: number;
+  pauseOnOutOfRange: boolean;
+  pauseOnClose: boolean;
+}
+
+export interface InteractionsDefaultsDef {
+  pickupRangePx: number;
+  containerRangePx: number;
+  examinableRangePx: number;
+  facingTiebreakEpsilonPx: number;
+  search: InteractionsSearchDefaultsDef;
+}
+
+export interface InteractiveItemCatalogDef {
+  id: string;
+  category: InteractiveItemCategory;
+  name: LocalizedText;
+  description: LocalizedText;
+  weightKg: number;
+  stackable: boolean;
+  searchRevealSec?: number;
+}
+
+export interface LootTableEntryDef {
+  itemId: string;
+  minQty: number;
+  maxQty: number;
+  chance: number;
+}
+
+export interface ObjectTemplateSearchProfileDef {
+  searchable: boolean;
+  baseDurationSec: number;
+  perItemMultiplier: number;
+  emptySearchSec: number;
+  requiresOpen: boolean;
+}
+
+export interface InteractiveObjectTemplateDef {
+  id: string;
+  type: InteractiveObjectKind;
+  label: LocalizedText;
+  description: LocalizedText;
+  examineText: LocalizedText;
+  interactionRangePx?: number;
+  initialOpen?: boolean;
+  priority?: number;
+  visualKind: string;
+  defaultLootTableId?: string;
+  fixedItemId?: string;
+  fixedQuantity?: number;
+  searchProfile?: ObjectTemplateSearchProfileDef;
+}
+
+export interface ExtraWorldObjectDef {
+  id: string;
+  templateId: string;
+  x: number;
+  y: number;
+  angle?: number;
+  lootTableId?: string;
+  itemId?: string;
+  quantity?: number;
+}
+
+export interface InteractionsDataCatalog {
+  defaults: InteractionsDefaultsDef;
+  items: Record<string, InteractiveItemCatalogDef>;
+  lootTables: Record<string, LootTableEntryDef[]>;
+  objectTemplates: Record<string, InteractiveObjectTemplateDef>;
+  extraWorldObjects: Record<string, ExtraWorldObjectDef[]>;
+}
+
 export interface ContentRegistry {
   appearance: AppearanceDataCatalog;
   traits: TraitsDataCatalog;
@@ -326,6 +424,7 @@ export interface ContentRegistry {
   movement: MovementCatalog;
   terrainSpeed: TerrainSpeedCatalog;
   terrainMap: TerrainMapCatalog;
+  interactions: InteractionsDataCatalog;
   /** Fixed maps keyed by `mapId`; empty when no binary fetcher was provided. */
   maps: Record<string, FixedMapData>;
 }
@@ -389,6 +488,13 @@ const TREE_VARIANT_IDS: readonly TreeVariantId[] = [
   'spruce_teal',
   'sage_conifer',
   'emerald_pine',
+];
+const SHRUB_SPECIES_IDS: readonly ShrubSpeciesId[] = [
+  'dwarf_birch',
+  'willow',
+  'juniper',
+  'bilberry',
+  'cranberry',
 ];
 const TREE_SEASON_IDS: readonly TreeSeasonId[] = [
   'spring',
@@ -1797,8 +1903,14 @@ export interface VegetationCatalog {
     canopyDiameterM: RangeDef;
     /** Maximum permitted visual canopy overlap, in metres. */
     canopyOverlapToleranceM?: number;
-    /** Minimum center spacing as a fraction of summed canopy radii for different-sized trees. */
+    /** Minimum center spacing as a fraction of summed canopy radii for similar/general trees. */
     canopySpacingFactor?: number;
+    /** Maximum allowed overlap of a small canopy beneath a large canopy as a fraction of the small radius. */
+    smallUnderLargeOverlapFactor?: number;
+    /** Minimum diameter (m) defining a large canopy (>= 6 m). */
+    largeMinDiameterM?: number;
+    /** Maximum diameter (m) defining a small canopy (<= 5 m). */
+    smallMaxDiameterM?: number;
     trunkRadiusM: number;
     trunkVisualDiameterM: number;
     winterBareChance: number;
@@ -1809,6 +1921,11 @@ export interface VegetationCatalog {
     diameterM: RangeDef;
     densityRatio: number;
     blocksMovement: boolean;
+    species?: ShrubSpeciesId[];
+    tallShoreMinM?: number;
+    tallShoreMaxM?: number;
+    beachNoVegMaxM?: number;
+    beachShrubMaxM?: number;
     lattice: { spacingM: number; jitterM: number };
   };
   lod: { fullDetailRadiusPx: number };
@@ -1875,6 +1992,17 @@ export interface TerrainDensityCatalog {
     min: number;
     max: number;
     base: number;
+  };
+  packing?: Record<string, number>;
+  forestEdgeFade?: {
+    minM: number;
+    maxM: number;
+    edgeFactor: number;
+  };
+  clearingMask?: {
+    frequency: number;
+    minScale: number;
+    maxScale: number;
   };
   bushRatio: number;
   worldTileSizeM: number;
@@ -2081,6 +2209,31 @@ export function validateVegetationCatalog(
     );
   }
 
+  const smallUnderLargeOverlapFactor =
+    treeRaw.smallUnderLargeOverlapFactor === undefined
+      ? 0.35
+      : assertFiniteNumber(
+          file,
+          'tree.smallUnderLargeOverlapFactor',
+          treeRaw.smallUnderLargeOverlapFactor
+        );
+  const largeMinDiameterM =
+    treeRaw.largeMinDiameterM === undefined
+      ? 6
+      : assertPositiveNumber(
+          file,
+          'tree.largeMinDiameterM',
+          treeRaw.largeMinDiameterM
+        );
+  const smallMaxDiameterM =
+    treeRaw.smallMaxDiameterM === undefined
+      ? 5
+      : assertPositiveNumber(
+          file,
+          'tree.smallMaxDiameterM',
+          treeRaw.smallMaxDiameterM
+        );
+
   const bushRaw = assertObject(file, 'bush', root.bush);
   const bushDiameterM = assertRange(file, 'bush.diameterM', bushRaw.diameterM);
   const bushRatio = assertFiniteNumber(
@@ -2102,6 +2255,36 @@ export function validateVegetationCatalog(
       'bush.blocksMovement must be a boolean.'
     );
   }
+  const bushSpecies: ShrubSpeciesId[] | undefined = Array.isArray(bushRaw.species)
+    ? bushRaw.species.map((entry, idx) => {
+        const sp = assertNonEmptyString(file, `bush.species[${idx}]`, entry) as ShrubSpeciesId;
+        if (!SHRUB_SPECIES_IDS.includes(sp)) {
+          throw new ContentValidationError(
+            file,
+            `bush.species[${idx}]`,
+            `Unsupported shrub species "${sp}".`
+          );
+        }
+        return sp;
+      })
+    : undefined;
+  const tallShoreMinM =
+    bushRaw.tallShoreMinM === undefined
+      ? 3
+      : assertNonNegativeNumber(file, 'bush.tallShoreMinM', bushRaw.tallShoreMinM);
+  const tallShoreMaxM =
+    bushRaw.tallShoreMaxM === undefined
+      ? 10
+      : assertPositiveNumber(file, 'bush.tallShoreMaxM', bushRaw.tallShoreMaxM);
+  const beachNoVegMaxM =
+    bushRaw.beachNoVegMaxM === undefined
+      ? 5
+      : assertNonNegativeNumber(file, 'bush.beachNoVegMaxM', bushRaw.beachNoVegMaxM);
+  const beachShrubMaxM =
+    bushRaw.beachShrubMaxM === undefined
+      ? 20
+      : assertPositiveNumber(file, 'bush.beachShrubMaxM', bushRaw.beachShrubMaxM);
+
   const bushLatticeRaw = assertObject(file, 'bush.lattice', bushRaw.lattice);
   const bushSpacingM = assertPositiveNumber(
     file,
@@ -2134,6 +2317,9 @@ export function validateVegetationCatalog(
       canopyDiameterM,
       canopyOverlapToleranceM,
       canopySpacingFactor,
+      smallUnderLargeOverlapFactor,
+      largeMinDiameterM,
+      smallMaxDiameterM,
       trunkRadiusM,
       trunkVisualDiameterM,
       winterBareChance,
@@ -2144,6 +2330,11 @@ export function validateVegetationCatalog(
       diameterM: bushDiameterM,
       densityRatio: bushRatio,
       blocksMovement: bushRaw.blocksMovement,
+      ...(bushSpecies ? { species: bushSpecies } : {}),
+      tallShoreMinM,
+      tallShoreMaxM,
+      beachNoVegMaxM,
+      beachShrubMaxM,
       lattice: { spacingM: bushSpacingM, jitterM: bushJitterM },
     },
     lod: { fullDetailRadiusPx },
@@ -2441,11 +2632,43 @@ export function validateTerrainDensityCatalog(
     noiseRaw.variationFrequency
   );
 
+  let packing: Record<string, number> | undefined;
+  if (root.packing !== undefined) {
+    const packObj = assertObject(file, 'packing', root.packing);
+    packing = {};
+    for (const [key, val] of Object.entries(packObj)) {
+      packing[key] = assertUnitInterval(file, `packing.${key}`, val);
+    }
+  }
+
+  let forestEdgeFade: TerrainDensityCatalog['forestEdgeFade'];
+  if (root.forestEdgeFade !== undefined) {
+    const fadeObj = assertObject(file, 'forestEdgeFade', root.forestEdgeFade);
+    forestEdgeFade = {
+      minM: assertPositiveNumber(file, 'forestEdgeFade.minM', fadeObj.minM),
+      maxM: assertPositiveNumber(file, 'forestEdgeFade.maxM', fadeObj.maxM),
+      edgeFactor: assertUnitInterval(file, 'forestEdgeFade.edgeFactor', fadeObj.edgeFactor),
+    };
+  }
+
+  let clearingMask: TerrainDensityCatalog['clearingMask'];
+  if (root.clearingMask !== undefined) {
+    const maskObj = assertObject(file, 'clearingMask', root.clearingMask);
+    clearingMask = {
+      frequency: assertPositiveNumber(file, 'clearingMask.frequency', maskObj.frequency),
+      minScale: assertPositiveNumber(file, 'clearingMask.minScale', maskObj.minScale),
+      maxScale: assertPositiveNumber(file, 'clearingMask.maxScale', maskObj.maxScale),
+    };
+  }
+
   return {
     unit: 'treesPerHectare',
     multiplier: { min, max, step, default: def },
     forest: { min: forestMin, max: forestMax, base: forestBase },
     field: { min: fieldMin, max: fieldMax, base: fieldBase },
+    ...(packing ? { packing } : {}),
+    ...(forestEdgeFade ? { forestEdgeFade } : {}),
+    ...(clearingMask ? { clearingMask } : {}),
     bushRatio,
     worldTileSizeM,
     noise: { frequency, threshold, variationFrequency },
@@ -2814,4 +3037,432 @@ export function validateTerrainSpeedCatalog(
 
   return { base, moss, soil, litter, snow, snowCoverThreshold };
 }
+
+const INTERACTIVE_OBJECT_KINDS: readonly InteractiveObjectKind[] = [
+  'pickup',
+  'container',
+  'examinable',
+];
+
+const INTERACTIVE_ITEM_CATEGORIES: readonly InteractiveItemCategory[] = [
+  'water',
+  'food',
+  'medical',
+  'tool',
+  'light',
+  'fuel',
+  'material',
+  'document',
+];
+
+export function validateInteractionsCatalog(
+  raw: unknown,
+  file = 'data/interactions.json'
+): InteractionsDataCatalog {
+  const root = assertObject(file, '(root)', raw);
+  const defaultsRaw = assertObject(file, 'defaults', root.defaults);
+  const searchDefaultsRaw = assertObject(
+    file,
+    'defaults.search',
+    defaultsRaw.search
+  );
+  if (typeof searchDefaultsRaw.pauseOnOutOfRange !== 'boolean') {
+    throw new ContentValidationError(
+      file,
+      'defaults.search.pauseOnOutOfRange',
+      'Expected a boolean.'
+    );
+  }
+  if (typeof searchDefaultsRaw.pauseOnClose !== 'boolean') {
+    throw new ContentValidationError(
+      file,
+      'defaults.search.pauseOnClose',
+      'Expected a boolean.'
+    );
+  }
+  const searchDefaults: InteractionsSearchDefaultsDef = {
+    baseInspectSec: assertNonNegativeNumber(
+      file,
+      'defaults.search.baseInspectSec',
+      searchDefaultsRaw.baseInspectSec
+    ),
+    defaultItemRevealSec: assertPositiveNumber(
+      file,
+      'defaults.search.defaultItemRevealSec',
+      searchDefaultsRaw.defaultItemRevealSec
+    ),
+    emptyContainerSearchSec: assertPositiveNumber(
+      file,
+      'defaults.search.emptyContainerSearchSec',
+      searchDefaultsRaw.emptyContainerSearchSec
+    ),
+    minSearchSec: assertPositiveNumber(
+      file,
+      'defaults.search.minSearchSec',
+      searchDefaultsRaw.minSearchSec
+    ),
+    pauseOnOutOfRange: searchDefaultsRaw.pauseOnOutOfRange,
+    pauseOnClose: searchDefaultsRaw.pauseOnClose,
+  };
+
+  const defaults: InteractionsDefaultsDef = {
+    pickupRangePx: assertPositiveNumber(
+      file,
+      'defaults.pickupRangePx',
+      defaultsRaw.pickupRangePx
+    ),
+    containerRangePx: assertPositiveNumber(
+      file,
+      'defaults.containerRangePx',
+      defaultsRaw.containerRangePx
+    ),
+    examinableRangePx: assertPositiveNumber(
+      file,
+      'defaults.examinableRangePx',
+      defaultsRaw.examinableRangePx
+    ),
+    facingTiebreakEpsilonPx: assertNonNegativeNumber(
+      file,
+      'defaults.facingTiebreakEpsilonPx',
+      defaultsRaw.facingTiebreakEpsilonPx
+    ),
+    search: searchDefaults,
+  };
+
+  const itemsRaw = assertObject(file, 'items', root.items);
+  const items: Record<string, InteractiveItemCatalogDef> = {};
+  for (const [itemId, entry] of Object.entries(itemsRaw)) {
+    const field = `items.${itemId}`;
+    const obj = assertObject(file, field, entry);
+    const category = assertNonEmptyString(
+      file,
+      `${field}.category`,
+      obj.category
+    ) as InteractiveItemCategory;
+    if (!INTERACTIVE_ITEM_CATEGORIES.includes(category)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.category`,
+        `Unsupported item category "${category}".`
+      );
+    }
+    const weightKg = assertNonNegativeNumber(
+      file,
+      `${field}.weightKg`,
+      obj.weightKg
+    );
+    if (typeof obj.stackable !== 'boolean') {
+      throw new ContentValidationError(
+        file,
+        `${field}.stackable`,
+        'Expected a boolean.'
+      );
+    }
+    const searchRevealSec =
+      obj.searchRevealSec === undefined
+        ? undefined
+        : assertPositiveNumber(
+            file,
+            `${field}.searchRevealSec`,
+            obj.searchRevealSec
+          );
+    items[itemId] = {
+      id: itemId,
+      category,
+      name: assertLocalizedText(file, `${field}.name`, obj.name),
+      description: assertLocalizedText(
+        file,
+        `${field}.description`,
+        obj.description
+      ),
+      weightKg,
+      stackable: obj.stackable,
+      ...(searchRevealSec === undefined ? {} : { searchRevealSec }),
+    };
+  }
+
+  const lootTablesRaw = assertObject(file, 'lootTables', root.lootTables);
+  const lootTables: Record<string, LootTableEntryDef[]> = {};
+  for (const [tableId, rawEntries] of Object.entries(lootTablesRaw)) {
+    const field = `lootTables.${tableId}`;
+    if (!Array.isArray(rawEntries)) {
+      throw new ContentValidationError(file, field, 'Expected an array.');
+    }
+    lootTables[tableId] = rawEntries.map((entry, idx) => {
+      const eField = `${field}[${idx}]`;
+      const obj = assertObject(file, eField, entry);
+      const itemId = assertNonEmptyString(
+        file,
+        `${eField}.itemId`,
+        obj.itemId
+      );
+      if (!items[itemId]) {
+        throw new ContentValidationError(
+          file,
+          `${eField}.itemId`,
+          `References unknown item "${itemId}".`
+        );
+      }
+      const minQty = assertPositiveNumber(file, `${eField}.minQty`, obj.minQty);
+      const maxQty = assertPositiveNumber(file, `${eField}.maxQty`, obj.maxQty);
+      if (!Number.isInteger(minQty) || !Number.isInteger(maxQty) || maxQty < minQty) {
+        throw new ContentValidationError(
+          file,
+          `${eField}.maxQty`,
+          'minQty and maxQty must be positive integers with maxQty >= minQty.'
+        );
+      }
+      const chance = assertUnitInterval(file, `${eField}.chance`, obj.chance);
+      return { itemId, minQty, maxQty, chance };
+    });
+  }
+
+  const templatesRaw = assertObject(file, 'objectTemplates', root.objectTemplates);
+  const objectTemplates: Record<string, InteractiveObjectTemplateDef> = {};
+  for (const [templateId, entry] of Object.entries(templatesRaw)) {
+    const field = `objectTemplates.${templateId}`;
+    const obj = assertObject(file, field, entry);
+    const type = assertNonEmptyString(
+      file,
+      `${field}.type`,
+      obj.type
+    ) as InteractiveObjectKind;
+    if (!INTERACTIVE_OBJECT_KINDS.includes(type)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.type`,
+        `Unsupported interactive object type "${type}".`
+      );
+    }
+    const interactionRangePx =
+      obj.interactionRangePx === undefined
+        ? undefined
+        : assertPositiveNumber(
+            file,
+            `${field}.interactionRangePx`,
+            obj.interactionRangePx
+          );
+    const initialOpen =
+      obj.initialOpen === undefined
+        ? undefined
+        : typeof obj.initialOpen === 'boolean'
+          ? obj.initialOpen
+          : (() => {
+              throw new ContentValidationError(
+                file,
+                `${field}.initialOpen`,
+                'Expected a boolean.'
+              );
+            })();
+    const priority =
+      obj.priority === undefined
+        ? undefined
+        : assertFiniteNumber(file, `${field}.priority`, obj.priority);
+    const visualKind = assertNonEmptyString(
+      file,
+      `${field}.visualKind`,
+      obj.visualKind
+    );
+    const defaultLootTableId =
+      obj.defaultLootTableId === undefined
+        ? undefined
+        : assertNonEmptyString(
+            file,
+            `${field}.defaultLootTableId`,
+            obj.defaultLootTableId
+          );
+    if (defaultLootTableId && !lootTables[defaultLootTableId]) {
+      throw new ContentValidationError(
+        file,
+        `${field}.defaultLootTableId`,
+        `References unknown loot table "${defaultLootTableId}".`
+      );
+    }
+    const fixedItemId =
+      obj.fixedItemId === undefined
+        ? undefined
+        : assertNonEmptyString(file, `${field}.fixedItemId`, obj.fixedItemId);
+    if (fixedItemId && !items[fixedItemId]) {
+      throw new ContentValidationError(
+        file,
+        `${field}.fixedItemId`,
+        `References unknown item "${fixedItemId}".`
+      );
+    }
+    const fixedQuantity =
+      obj.fixedQuantity === undefined
+        ? undefined
+        : assertPositiveNumber(
+            file,
+            `${field}.fixedQuantity`,
+            obj.fixedQuantity
+          );
+    if (fixedQuantity !== undefined && !Number.isInteger(fixedQuantity)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.fixedQuantity`,
+        'fixedQuantity must be a positive integer.'
+      );
+    }
+
+    let searchProfile: ObjectTemplateSearchProfileDef | undefined;
+    if (obj.searchProfile !== undefined) {
+      const spField = `${field}.searchProfile`;
+      const spRaw = assertObject(file, spField, obj.searchProfile);
+      if (typeof spRaw.searchable !== 'boolean') {
+        throw new ContentValidationError(
+          file,
+          `${spField}.searchable`,
+          'Expected a boolean.'
+        );
+      }
+      if (typeof spRaw.requiresOpen !== 'boolean') {
+        throw new ContentValidationError(
+          file,
+          `${spField}.requiresOpen`,
+          'Expected a boolean.'
+        );
+      }
+      searchProfile = {
+        searchable: spRaw.searchable,
+        baseDurationSec: assertNonNegativeNumber(
+          file,
+          `${spField}.baseDurationSec`,
+          spRaw.baseDurationSec
+        ),
+        perItemMultiplier: assertPositiveNumber(
+          file,
+          `${spField}.perItemMultiplier`,
+          spRaw.perItemMultiplier
+        ),
+        emptySearchSec: assertPositiveNumber(
+          file,
+          `${spField}.emptySearchSec`,
+          spRaw.emptySearchSec
+        ),
+        requiresOpen: spRaw.requiresOpen,
+      };
+    }
+
+    objectTemplates[templateId] = {
+      id: templateId,
+      type,
+      label: assertLocalizedText(file, `${field}.label`, obj.label),
+      description: assertLocalizedText(
+        file,
+        `${field}.description`,
+        obj.description
+      ),
+      examineText: assertLocalizedText(
+        file,
+        `${field}.examineText`,
+        obj.examineText
+      ),
+      ...(interactionRangePx === undefined ? {} : { interactionRangePx }),
+      ...(initialOpen === undefined ? {} : { initialOpen }),
+      ...(priority === undefined ? {} : { priority }),
+      visualKind,
+      ...(defaultLootTableId === undefined ? {} : { defaultLootTableId }),
+      ...(fixedItemId === undefined ? {} : { fixedItemId }),
+      ...(fixedQuantity === undefined ? {} : { fixedQuantity }),
+      ...(searchProfile === undefined ? {} : { searchProfile }),
+    };
+  }
+
+  const extraRaw =
+    root.extraWorldObjects === undefined
+      ? {}
+      : assertObject(file, 'extraWorldObjects', root.extraWorldObjects);
+  const extraWorldObjects: Record<string, ExtraWorldObjectDef[]> = {};
+  const seenExtraIds = new Set<string>();
+  for (const [zoneId, rawList] of Object.entries(extraRaw)) {
+    const field = `extraWorldObjects.${zoneId}`;
+    if (!Array.isArray(rawList)) {
+      throw new ContentValidationError(file, field, 'Expected an array.');
+    }
+    extraWorldObjects[zoneId] = rawList.map((entry, idx) => {
+      const eField = `${field}[${idx}]`;
+      const obj = assertObject(file, eField, entry);
+      const id = assertNonEmptyString(file, `${eField}.id`, obj.id);
+      if (seenExtraIds.has(id)) {
+        throw new ContentValidationError(
+          file,
+          `${eField}.id`,
+          `Duplicate extra world object id "${id}".`
+        );
+      }
+      seenExtraIds.add(id);
+      const templateId = assertNonEmptyString(
+        file,
+        `${eField}.templateId`,
+        obj.templateId
+      );
+      if (!objectTemplates[templateId]) {
+        throw new ContentValidationError(
+          file,
+          `${eField}.templateId`,
+          `References unknown template "${templateId}".`
+        );
+      }
+      const x = assertFiniteNumber(file, `${eField}.x`, obj.x);
+      const y = assertFiniteNumber(file, `${eField}.y`, obj.y);
+      const angle =
+        obj.angle === undefined
+          ? undefined
+          : assertFiniteNumber(file, `${eField}.angle`, obj.angle);
+      const lootTableId =
+        obj.lootTableId === undefined
+          ? undefined
+          : assertNonEmptyString(file, `${eField}.lootTableId`, obj.lootTableId);
+      if (lootTableId && !lootTables[lootTableId]) {
+        throw new ContentValidationError(
+          file,
+          `${eField}.lootTableId`,
+          `References unknown loot table "${lootTableId}".`
+        );
+      }
+      const itemId =
+        obj.itemId === undefined
+          ? undefined
+          : assertNonEmptyString(file, `${eField}.itemId`, obj.itemId);
+      if (itemId && !items[itemId]) {
+        throw new ContentValidationError(
+          file,
+          `${eField}.itemId`,
+          `References unknown item "${itemId}".`
+        );
+      }
+      const quantity =
+        obj.quantity === undefined
+          ? undefined
+          : assertPositiveNumber(file, `${eField}.quantity`, obj.quantity);
+      if (quantity !== undefined && !Number.isInteger(quantity)) {
+        throw new ContentValidationError(
+          file,
+          `${eField}.quantity`,
+          'quantity must be a positive integer.'
+        );
+      }
+      return {
+        id,
+        templateId,
+        x,
+        y,
+        ...(angle === undefined ? {} : { angle }),
+        ...(lootTableId === undefined ? {} : { lootTableId }),
+        ...(itemId === undefined ? {} : { itemId }),
+        ...(quantity === undefined ? {} : { quantity }),
+      };
+    });
+  }
+
+  return {
+    defaults,
+    items,
+    lootTables,
+    objectTemplates,
+    extraWorldObjects,
+  };
+}
+
 

@@ -16,6 +16,7 @@
       "name": { "pt-BR": "Mar", "en": "Sea" },
       "material": "base",
       "blocks": true,
+      "hostsTrees": false,
       "color": "#0D2230",
       "colorStrength": 0.88
     },
@@ -24,6 +25,7 @@
       "name": { "pt-BR": "Águas rasas", "en": "Shallows" },
       "material": "base",
       "blocks": true,
+      "hostsTrees": false,
       "color": "#173A42",
       "colorStrength": 0.74
     },
@@ -32,6 +34,7 @@
       "name": { "pt-BR": "Praia", "en": "Beach" },
       "material": "soil",
       "blocks": false,
+      "hostsTrees": false,
       "color": "#B8A173",
       "colorStrength": 0.52
     },
@@ -40,6 +43,7 @@
       "name": { "pt-BR": "Rio/riacho", "en": "River/stream" },
       "material": "soil",
       "blocks": false,
+      "hostsTrees": false,
       "speedMultiplier": 0.6,
       "color": "#20424C",
       "colorStrength": 0.7
@@ -49,6 +53,7 @@
       "name": { "pt-BR": "Lago", "en": "Lake" },
       "material": "base",
       "blocks": true,
+      "hostsTrees": false,
       "color": "#0B1D26",
       "colorStrength": 0.94
     },
@@ -57,6 +62,7 @@
       "name": { "pt-BR": "Turfeira", "en": "Peat bog" },
       "material": "moss",
       "blocks": false,
+      "hostsTrees": true,
       "color": "#3B3A22",
       "colorStrength": 0.3
     },
@@ -65,6 +71,7 @@
       "name": { "pt-BR": "Campo/clareira", "en": "Field/clearing" },
       "material": "base",
       "blocks": false,
+      "hostsTrees": true,
       "color": "#33402A",
       "colorStrength": 0.16
     },
@@ -73,6 +80,7 @@
       "name": { "pt-BR": "Floresta mista", "en": "Mixed forest" },
       "material": "moss",
       "blocks": false,
+      "hostsTrees": true,
       "color": "#26351F",
       "colorStrength": 0.28
     },
@@ -81,6 +89,7 @@
       "name": { "pt-BR": "Taiga fechada", "en": "Closed taiga" },
       "material": "litter",
       "blocks": false,
+      "hostsTrees": true,
       "color": "#1F2B1C",
       "colorStrength": 0.44
     },
@@ -89,6 +98,7 @@
       "name": { "pt-BR": "Encosta", "en": "Slope" },
       "material": "soil",
       "blocks": false,
+      "hostsTrees": true,
       "color": "#3A3328",
       "colorStrength": 0.28
     },
@@ -97,6 +107,7 @@
       "name": { "pt-BR": "Cume", "en": "Ridge" },
       "material": "base",
       "blocks": false,
+      "hostsTrees": true,
       "color": "#4A4A44",
       "colorStrength": 0.34
     },
@@ -105,6 +116,7 @@
       "name": { "pt-BR": "Área queimada", "en": "Burnt area" },
       "material": "litter",
       "blocks": false,
+      "hostsTrees": true,
       "color": "#2A1C14",
       "colorStrength": 0.48
     }

@@ -21,6 +21,7 @@ import {
 } from './propSprites';
 import { TerrainWorld, type TerrainCatalogs } from './terrain/terrainWorld';
 import { resolveTreeSnowCover } from './treeRenderer';
+import { minCanopyPairDistancePx } from './vegetation/vegetationGenerator';
 import { WorldSimulation } from './worldSim';
 
 const fsTextFetcher = async (relPath: string): Promise<string> => {
@@ -141,13 +142,13 @@ test('density multiplier nests generated trees and increases count monotonically
 
   const low = sampleTrees(min);
   const one = sampleTrees(1);
-  const four = sampleTrees(4);
+  const midHigh = sampleTrees(Math.min(max, 1.25));
   const high = sampleTrees(max);
 
   assert.ok(low.length <= one.length);
-  assert.ok(one.length <= four.length);
-  assert.ok(four.length <= high.length);
-  assert.ok(high.length > one.length, '8x should contain more trees than 1x');
+  assert.ok(one.length <= midHigh.length);
+  assert.ok(midHigh.length <= high.length);
+  assert.ok(high.length > one.length, `${max}x should contain more trees than 1x`);
   assert.ok(one.length > 0, '1x should produce a visible forest');
 
   for (const tree of low) {
@@ -158,16 +159,19 @@ test('density multiplier nests generated trees and increases count monotonically
   }
 });
 
-test('canopy occupancy limits close crowns at high density', async () => {
+test('canopy occupancy limits close crowns at high density and honors 0.85*(r1+r2) floor', async () => {
   const { zone, catalogs } = await loadFixtures();
   const terrain = new TerrainWorld(zone, catalogs);
+  const maxMult = catalogs.density.multiplier.max;
   const trees: ZoneTreeDef[] = [];
   for (let cy = 8; cy < 13; cy++) {
     for (let cx = 8; cx < 13; cx++) {
       const chunk = terrain.getChunk(cx, cy);
       if (!chunk) continue;
       for (const tree of chunk.trees) {
-        if (isGenerated(tree) && tree.kind === 'tree' && terrain.isTreeActive(tree, 8)) trees.push(tree);
+        if (isGenerated(tree) && tree.kind === 'tree' && terrain.isTreeActive(tree, maxMult)) {
+          trees.push(tree);
+        }
       }
     }
   }
@@ -181,8 +185,10 @@ test('canopy occupancy limits close crowns at high density', async () => {
     else buckets.set(bucketKey, [tree]);
   }
   const ppm = catalogs.vegetation.scale.pixelsPerMeter;
-  const tolerance = (catalogs.vegetation.tree.canopyOverlapToleranceM ?? 0.15) * ppm;
-  const factor = catalogs.vegetation.tree.canopySpacingFactor ?? 0.9;
+  const spacingFactor = catalogs.vegetation.tree.canopySpacingFactor ?? 0.9;
+  const smallUnderLarge = catalogs.vegetation.tree.smallUnderLargeOverlapFactor ?? 0.35;
+  const largeMinM = catalogs.vegetation.tree.largeMinDiameterM ?? 6;
+  const smallMaxM = catalogs.vegetation.tree.smallMaxDiameterM ?? 5;
   let checked = 0;
   for (const tree of trees) {
     const gx = Math.floor(tree.x / cellSize);
@@ -193,12 +199,21 @@ test('canopy occupancy limits close crowns at high density', async () => {
           if (other.id <= tree.id) continue;
           const sizeA = tree.canopyDiameter ?? tree.canopyRadius * 2;
           const sizeB = other.canopyDiameter ?? other.canopyRadius * 2;
-          const equivalent = Math.abs(sizeA - sizeB) <= 0.5 * ppm;
-          const spacing = equivalent ? 1 : factor;
-          const minimum = (tree.canopyRadius + other.canopyRadius) * spacing - tolerance;
+          const required = minCanopyPairDistancePx(
+            tree.canopyRadius,
+            other.canopyRadius,
+            ppm,
+            spacingFactor,
+            smallUnderLarge,
+            largeMinM,
+            smallMaxM
+          );
+          const hardFloor = 0.85 * (tree.canopyRadius + other.canopyRadius);
           const distance = Math.hypot(tree.x - other.x, tree.y - other.y);
-          assert.ok(distance >= minimum - 1e-6,
-            `crowns too close: ${tree.id} (${(sizeA / ppm).toFixed(2)} m) vs ${other.id} (${(sizeB / ppm).toFixed(2)} m), distance ${(distance / ppm).toFixed(2)} m, required ${(minimum / ppm).toFixed(2)} m`);
+          assert.ok(
+            distance >= required - 1e-6 && distance >= hardFloor - 1e-6,
+            `crowns too close: ${tree.id} (${(sizeA / ppm).toFixed(2)} m) vs ${other.id} (${(sizeB / ppm).toFixed(2)} m), distance ${(distance / ppm).toFixed(2)} m, required ${(required / ppm).toFixed(2)} m`
+          );
           checked++;
         }
       }
@@ -422,8 +437,12 @@ test('changing trunk radius and lattice spacing in JSON changes generation and c
   let thickTrunk = 0;
   for (let cy = 6; cy < 14; cy++) {
     for (let cx = 6; cx < 14; cx++) {
-      const baseTrees = baseline.getChunk(cx, cy)!.trees.filter(isGenerated);
-      const thickTrees = thick.getChunk(cx, cy)!.trees.filter(isGenerated);
+      const baseTrees = baseline
+        .getChunk(cx, cy)!
+        .trees.filter((t) => isGenerated(t) && t.kind === 'tree');
+      const thickTrees = thick
+        .getChunk(cx, cy)!
+        .trees.filter((t) => isGenerated(t) && t.kind === 'tree');
       baseCount += baseTrees.length;
       thickCount += thickTrees.length;
       if (thickTrees.length > 0) thickTrunk = thickTrees[0].trunkRadius;
@@ -704,8 +723,8 @@ test('generated trees respect clearance around authored passage fixtures and wat
   const blockedFixtures = zone.trees.filter((tree) =>
     tree.id.startsWith('passage_blocked_')
   );
-  const nearby = terrain.queryTreesNear(7200, 6144, 160, 8);
-  const generatedNear = nearby.filter(isGenerated);
+  const nearby = terrain.queryTreesNear(7200, 6144, 160, catalogs.density.multiplier.max);
+  const generatedNear = nearby.filter((t) => isGenerated(t) && t.kind === 'tree' && t.trunkRadius > 0);
   for (const gen of generatedNear) {
     for (const authored of blockedFixtures) {
       const gap =

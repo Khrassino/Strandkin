@@ -2,19 +2,38 @@
   "unit": "treesPerHectare",
   "multiplier": {
     "min": 0.5,
-    "max": 8,
-    "step": 0.5,
+    "max": 1.5,
+    "step": 0.25,
     "default": 1
   },
   "forest": {
-    "min": 300,
-    "max": 1500,
-    "base": 450
+    "min": 200,
+    "max": 600,
+    "base": 360
   },
   "field": {
-    "min": 50,
-    "max": 200,
-    "base": 80
+    "min": 10,
+    "max": 80,
+    "base": 20
+  },
+  "packing": {
+    "5": 0.14,
+    "6": 0.02,
+    "7": 0.35,
+    "8": 0.60,
+    "9": 0.08,
+    "10": 0.05,
+    "11": 0.10
+  },
+  "forestEdgeFade": {
+    "minM": 8,
+    "maxM": 15,
+    "edgeFactor": 0.30
+  },
+  "clearingMask": {
+    "frequency": 0.00075,
+    "minScale": 0.72,
+    "maxScale": 1.26
   },
   "bushRatio": 0.35,
   "worldTileSizeM": 32,

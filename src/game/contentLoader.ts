@@ -5,6 +5,7 @@ import {
   parseJsonSafe,
   validateAppearanceCatalog,
   validateCollisionCatalog,
+  validateInteractionsCatalog,
   validateMovementCatalog,
   validatePresetsCatalog,
   validateTerrainDensityCatalog,
@@ -14,11 +15,12 @@ import {
   validateZonesCatalog,
 } from './dataValidator';
 import { GameEventBus } from './events';
-import { loadFixedMap, type BinaryFetcher } from './mapLoader';
+import { defaultBinaryFetcher, loadFixedMap, type BinaryFetcher } from './mapLoader';
 import {
   validateTerrainMapCatalog,
   type FixedMapData,
 } from './mapValidator';
+import { parseRawBundle, resilientFetch, singleFlight } from './netFetch';
 
 export const DATA_FILE_PATHS = {
   appearance: 'data/appearance.json',
@@ -31,12 +33,13 @@ export const DATA_FILE_PATHS = {
   movement: 'data/movement.json',
   terrainSpeed: 'data/terrain_speed.json',
   terrainMap: 'data/terrain_map.json',
+  interactions: 'data/interactions.json',
 } as const;
 
 export type TextFetcher = (path: string) => Promise<string>;
 
 async function defaultBrowserFetcher(filePath: string): Promise<string> {
-  const response = await fetch(`/${filePath}`, { cache: 'no-store' });
+  const response = await resilientFetch(`/${filePath}`, { cache: 'no-store' });
   if (!response.ok) {
     throw new ContentValidationError(
       filePath,
@@ -47,12 +50,91 @@ async function defaultBrowserFetcher(filePath: string): Promise<string> {
   return response.text();
 }
 
+async function tryFetchJsonBundle(): Promise<Map<string, string> | null> {
+  return singleFlight('data:_bundle.json', async () => {
+    try {
+      const response = await resilientFetch('/data/_bundle.json', {
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        return null;
+      }
+      const parsed = (await response.json()) as unknown;
+      if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        typeof (parsed as { files?: unknown }).files !== 'object' ||
+        (parsed as { files?: unknown }).files === null
+      ) {
+        return null;
+      }
+      const map = new Map<string, string>();
+      const rawFiles = (parsed as { files: Record<string, unknown> }).files;
+      for (const [key, value] of Object.entries(rawFiles)) {
+        if (typeof value === 'string') {
+          map.set(key, value);
+        }
+      }
+      return map.size > 0 ? map : null;
+    } catch {
+      return null;
+    }
+  });
+}
+
+async function tryFetchRawBundle(): Promise<Map<string, ArrayBuffer> | null> {
+  return singleFlight('data:_raw_bundle.bin', async () => {
+    try {
+      const response = await resilientFetch('/data/_raw_bundle.bin', {
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        return null;
+      }
+      const buffer = await response.arrayBuffer();
+      const map = parseRawBundle(buffer);
+      return map.size > 0 ? map : null;
+    } catch {
+      return null;
+    }
+  });
+}
+
 export async function loadAndValidateContent(
   fetcher: TextFetcher = defaultBrowserFetcher,
   binaryFetcher?: BinaryFetcher
 ): Promise<ContentRegistry> {
+  const useJsonBundle = fetcher === defaultBrowserFetcher;
+  const useRawBundle = binaryFetcher === defaultBinaryFetcher;
+
+  const [jsonBundle, rawBundle] = await Promise.all([
+    useJsonBundle ? tryFetchJsonBundle() : Promise.resolve(null),
+    useRawBundle ? tryFetchRawBundle() : Promise.resolve(null),
+  ]);
+
+  const resolvedTextFetcher: TextFetcher = jsonBundle
+    ? async (file: string) => {
+        const bundled = jsonBundle.get(file);
+        if (bundled !== undefined) {
+          return bundled;
+        }
+        return fetcher(file);
+      }
+    : fetcher;
+
+  const resolvedBinaryFetcher: BinaryFetcher | undefined =
+    binaryFetcher && rawBundle
+      ? async (file: string) => {
+          const bundled = rawBundle.get(file);
+          if (bundled !== undefined) {
+            return bundled;
+          }
+          return binaryFetcher(file);
+        }
+      : binaryFetcher;
+
   const loadSingle = async (file: string): Promise<unknown> => {
-    const rawText = await fetcher(file);
+    const rawText = await resolvedTextFetcher(file);
     return parseJsonSafe(file, rawText);
   };
 
@@ -67,6 +149,7 @@ export async function loadAndValidateContent(
     movementRaw,
     terrainSpeedRaw,
     terrainMapRaw,
+    interactionsRaw,
   ] = await Promise.all([
     loadSingle(DATA_FILE_PATHS.appearance),
     loadSingle(DATA_FILE_PATHS.traits),
@@ -78,6 +161,7 @@ export async function loadAndValidateContent(
     loadSingle(DATA_FILE_PATHS.movement),
     loadSingle(DATA_FILE_PATHS.terrainSpeed),
     loadSingle(DATA_FILE_PATHS.terrainMap),
+    loadSingle(DATA_FILE_PATHS.interactions),
   ]);
 
   const appearance = validateAppearanceCatalog(appearanceRaw, DATA_FILE_PATHS.appearance);
@@ -105,14 +189,18 @@ export async function loadAndValidateContent(
     terrainMapRaw,
     DATA_FILE_PATHS.terrainMap
   );
+  const interactions = validateInteractionsCatalog(
+    interactionsRaw,
+    DATA_FILE_PATHS.interactions
+  );
 
   const maps: Record<string, FixedMapData> = {};
-  if (binaryFetcher) {
+  if (resolvedBinaryFetcher) {
     for (const zone of zones.zones) {
       if (!zone.mapId) continue;
       maps[zone.mapId] = await loadFixedMap(zone.mapId, {
-        textFetcher: fetcher,
-        binaryFetcher,
+        textFetcher: resolvedTextFetcher,
+        binaryFetcher: resolvedBinaryFetcher,
         catalog: terrainMap,
       });
     }
@@ -129,6 +217,7 @@ export async function loadAndValidateContent(
     movement,
     terrainSpeed,
     terrainMap,
+    interactions,
     maps,
   };
 }

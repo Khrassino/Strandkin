@@ -14,12 +14,16 @@ import {
   type FixedMapData,
 } from './mapValidator';
 import {
+  getBeachCoastDistanceM,
   getTerrainEntry,
+  getWaterDistanceM,
+  isCanopyCircleAllowedOnFixedMap,
   isFixedMapWalkable,
   isInRavine,
   isOnRavineBridge,
   loadFixedMap,
   sampleDensity,
+  sampleTerrainId,
   sampleZona,
 } from './mapLoader';
 import {
@@ -383,4 +387,190 @@ test('new runs default to zona1 while old saves load in the test zone', async ()
   );
   assert.ok(legacyWithUnknownMap);
   assert.equal(legacyWithUnknownMap.world.mapId, 'testes');
+});
+
+test('zona1 civil crash site has compact burnt scar (~1500 m2), 18 parts <= 120 m, and 9 bags <= 40 m', async () => {
+  const map = await loadMap();
+  let burntBlocks = 0;
+  for (let i = 0; i < map.terreno.length; i++) {
+    if (map.terreno[i] === 11) burntBlocks++;
+  }
+  const burntAreaM2 = burntBlocks * map.catalog.blockSizeM * map.catalog.blockSizeM;
+  assert.ok(
+    burntAreaM2 >= 1200 && burntAreaM2 <= 1800,
+    `burnt area should be ~1500 m2, got ${burntAreaM2} m2 (${burntBlocks} blocks)`
+  );
+
+  assert.equal(map.vehicleParts.length, 18, 'crash site should have exactly 18 aircraft parts');
+  const fus = map.vehicleParts.find((p) => p.type === 'fus');
+  assert.ok(fus, 'fuselage must exist');
+  const impactX = (792 - 568) * map.blockSizePx;
+  const impactY = (432 - 265) * map.blockSizePx;
+  for (const part of map.vehicleParts) {
+    const distM = Math.hypot(part.x - impactX, part.y - impactY) / 40;
+    assert.ok(
+      distM <= 120,
+      `aircraft part ${part.type} is ${distM.toFixed(1)} m from impact (> 120 m)`
+    );
+  }
+
+  assert.equal(map.luggage.length, 9, 'crash site should have 9 luggage pieces');
+  for (const bag of map.luggage) {
+    const distM = Math.hypot(bag.x - fus.x, bag.y - fus.y) / 40;
+    assert.ok(
+      distM <= 40,
+      `luggage ${bag.type} is ${distM.toFixed(1)} m from fuselage (> 40 m)`
+    );
+  }
+});
+
+test('zona1 vegetation honors hostsTrees, water/beach clearances, ascending canopy draw order, and packing density', async () => {
+  const map = await loadMap();
+  const registry = await loadAndValidateContent(fsTextFetcher);
+  const zone = registry.zones.zones.find((z) => z.mapId === 'zona1');
+  assert.ok(zone?.generator);
+
+  // Check hostsTrees flags in terrain_map.json
+  for (const id of [0, 1, 2, 3, 4]) {
+    assert.equal(map.catalog.entries.get(id)?.hostsTrees, false, `terrain ${id} must have hostsTrees=false`);
+  }
+  for (const id of [5, 6, 7, 8, 9, 10, 11]) {
+    assert.equal(map.catalog.entries.get(id)?.hostsTrees, true, `terrain ${id} must have hostsTrees=true`);
+  }
+
+  // Sample interior chunks covering taiga fechada (8), floresta mista (7), water shores, and beach
+  const { TerrainWorld } = await import('./terrain/terrainWorld');
+  const terrain = new TerrainWorld(zone, {
+    vegetation: registry.vegetation,
+    collision: registry.collision,
+    density: registry.terrainDensity,
+    movement: registry.movement,
+    terrainSpeed: registry.terrainSpeed,
+    fixedMap: map,
+  });
+
+  // Collect statistics across sampled chunks (taiga fechada 8, floresta mista 7, campo 6)
+  let checkedTrees = 0;
+  let maxOverlapViolation = 0;
+  let taigaAreaPx2 = 0;
+  let taigaCanopyAreaPx2 = 0;
+  let taigaChunkCount = 0;
+  let taigaVoidChunks = 0;
+  let mistaAreaPx2 = 0;
+  let mistaCanopyAreaPx2 = 0;
+  let campoAreaPx2 = 0;
+  let campoCanopyAreaPx2 = 0;
+
+  // Find candidate interior chunks for each biome + shoreline/beach chunks
+  const step = 4;
+  for (let cy = 4; cy < Math.floor(map.heightPx / 512) - 4; cy += step) {
+    for (let cx = 4; cx < Math.floor(map.widthPx / 512) - 4; cx += step) {
+      const chunk = terrain.getChunk(cx, cy);
+      if (!chunk || !chunk.terrainIds) continue;
+
+      // Verify ascending diameter order among trees (small under large)
+      const trees = chunk.trees.filter((t) => t.kind === 'tree');
+      for (let i = 1; i < trees.length; i++) {
+        const prevD = trees[i - 1].canopyDiameter ?? trees[i - 1].canopyRadius * 2;
+        const currD = trees[i].canopyDiameter ?? trees[i].canopyRadius * 2;
+        assert.ok(
+          currD + 1e-6 >= prevD,
+          `chunk (${cx},${cy}) draws smaller canopy (${currD.toFixed(1)}) after larger (${prevD.toFixed(1)})`
+        );
+      }
+
+      // Check habitat & exclusion rules on every tree in sampled chunk
+      for (const tree of trees) {
+        checkedTrees++;
+        const tid = sampleTerrainId(map, tree.x, tree.y);
+        assert.ok(tid !== null && map.catalog.entries.get(tid)?.hostsTrees === true, `tree on disallowed terrain ${tid}`);
+        assert.equal(isCanopyCircleAllowedOnFixedMap(map, tree.x, tree.y, tree.canopyRadius), true);
+        assert.ok(getWaterDistanceM(map, tree.x, tree.y) >= 3, 'tree within 3 m of water');
+        assert.ok(getBeachCoastDistanceM(map, tree.x, tree.y) >= 5, 'tree within 5 m of beach');
+        if (tid === 6 && terrain.isTreeActive(tree, 1)) {
+          campoCanopyAreaPx2 += Math.PI * tree.canopyRadius * tree.canopyRadius;
+        }
+      }
+
+      // Accumulate campo (6) area across sampled tiles
+      const tileArea = chunk.tileSize * chunk.tileSize;
+      for (let i = 0; i < chunk.terrainIds.length; i++) {
+        if (chunk.terrainIds[i] === 6) {
+          campoAreaPx2 += tileArea;
+        }
+      }
+
+      // Check shrub exclusions
+      for (const shrub of chunk.trees.filter((t) => t.kind === 'bush')) {
+        const tid = sampleTerrainId(map, shrub.x, shrub.y);
+        assert.ok(tid !== null && map.catalog.entries.get(tid)?.hostsTrees === true, `shrub on disallowed terrain ${tid}`);
+        assert.ok(getWaterDistanceM(map, shrub.x, shrub.y) >= 3, 'shrub within 3 m of water');
+        assert.ok(getBeachCoastDistanceM(map, shrub.x, shrub.y) >= 5, 'shrub within 5 m of beach');
+      }
+
+      // Check pairwise canopy distance floor 0.85*(r1+r2)
+      for (let i = 0; i < trees.length; i++) {
+        for (let j = i + 1; j < trees.length; j++) {
+          const dist = Math.hypot(trees[i].x - trees[j].x, trees[i].y - trees[j].y);
+          const floor = 0.85 * (trees[i].canopyRadius + trees[j].canopyRadius);
+          if (dist + 1e-6 < floor) {
+            maxOverlapViolation = Math.max(maxOverlapViolation, floor - dist);
+          }
+        }
+      }
+
+      // Measure packing on homogeneous interior chunks (all tiles share terrain id, away from walls/clearings/spawn)
+      const firstTid = chunk.terrainIds[0];
+      let uniform = true;
+      for (let k = 1; k < chunk.terrainIds.length; k++) {
+        if (chunk.terrainIds[k] !== firstTid) {
+          uniform = false;
+          break;
+        }
+      }
+      if (!uniform) continue;
+      const cxM = chunk.originX + chunk.size / 2;
+      const cyM = chunk.originY + chunk.size / 2;
+      if (sampleZona(map, cxM, cyM) !== 1) continue;
+      if ((sampleDensity(map, cxM, cyM) ?? 100) < 95 || (sampleDensity(map, cxM, cyM) ?? 100) >= 150) continue;
+      if (Math.hypot(cxM - zone.spawn.x, cyM - zone.spawn.y) < (zone.generator.authoredRadius + 300)) continue;
+      if (getWaterDistanceM(map, cxM, cyM) < 25 || getBeachCoastDistanceM(map, cxM, cyM) < 35) continue;
+
+      const trees1x = trees.filter((t) => terrain.isTreeActive(t, 1));
+      const canopySum = trees1x.reduce((acc, t) => acc + Math.PI * t.canopyRadius * t.canopyRadius, 0);
+      const chunkArea = chunk.size * chunk.size;
+      if (firstTid === 8) {
+        taigaAreaPx2 += chunkArea;
+        taigaCanopyAreaPx2 += canopySum;
+        taigaChunkCount++;
+        if (trees1x.length === 0) taigaVoidChunks++;
+      } else if (firstTid === 7) {
+        mistaAreaPx2 += chunkArea;
+        mistaCanopyAreaPx2 += canopySum;
+      }
+    }
+  }
+
+  assert.ok(checkedTrees > 200, `expected >200 sampled Zona 1 trees, got ${checkedTrees}`);
+  assert.equal(maxOverlapViolation, 0, `found canopy pair below 0.85*(r1+r2) floor by ${maxOverlapViolation.toFixed(2)} px`);
+  assert.equal(taigaVoidChunks, 0, 'contiguous interior taiga fechada must not contain 12.8x12.8 m empty canopy voids');
+
+  if (taigaChunkCount > 0) {
+    const taigaPacking = taigaCanopyAreaPx2 / taigaAreaPx2;
+    console.log(
+      `Zona 1 packing (1x): taiga=${(taigaPacking * 100).toFixed(1)}% (${taigaChunkCount} chunks)` +
+        (mistaAreaPx2 > 0 ? `, mista=${((mistaCanopyAreaPx2 / mistaAreaPx2) * 100).toFixed(1)}%` : '') +
+        (campoAreaPx2 > 0 ? `, campo=${((campoCanopyAreaPx2 / campoAreaPx2) * 100).toFixed(2)}%` : '')
+    );
+    assert.ok(
+      taigaPacking >= 0.51 && taigaPacking <= 0.69,
+      `taiga fechada packing expected around ~60% (±15%), got ${(taigaPacking * 100).toFixed(1)}%`
+    );
+    if (mistaAreaPx2 > 0) {
+      assert.ok(mistaCanopyAreaPx2 / mistaAreaPx2 < taigaPacking, 'floresta mista should be less dense than taiga fechada');
+    }
+    if (campoAreaPx2 > 0) {
+      assert.ok(campoCanopyAreaPx2 / campoAreaPx2 < 0.08, 'campo should have sparse isolated trees');
+    }
+  }
 });

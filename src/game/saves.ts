@@ -11,6 +11,10 @@ import {
   switchCharacterPresetFlagsOnly,
 } from './characterProfile';
 import { ContentRegistry, PresetsDataCatalog, TraitsDataCatalog, TreeSeasonId, ZoneDef, isTreeSeasonId } from './dataValidator';
+import type {
+  InteractiveObjectPersistenceRecord,
+  WorldInteractionSaveState,
+} from './interaction';
 
 export type SaveMapId = 'zona1' | 'testes';
 
@@ -39,6 +43,8 @@ export interface GameRunSave {
   character: CharacterProfile;
   world: WorldSavePosition;
   daysSurvived: number;
+  /** Optional prepared state for persistent world interactions (containers, pickups). */
+  interactions?: WorldInteractionSaveState;
 }
 
 export interface SaveSlotRecord {
@@ -154,6 +160,129 @@ function sanitizeWorldPosition(
   };
 }
 
+function isValidPersistedSearchStatus(
+  value: unknown
+): value is 'not_searchable' | 'unsearched' | 'searching' | 'paused' | 'completed' {
+  return (
+    value === 'not_searchable' ||
+    value === 'unsearched' ||
+    value === 'searching' ||
+    value === 'paused' ||
+    value === 'completed'
+  );
+}
+
+function sanitizeWorldInteractions(
+  raw: unknown
+): WorldInteractionSaveState | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Partial<WorldInteractionSaveState>;
+  const removedObjectIds = Array.isArray(candidate.removedObjectIds)
+    ? candidate.removedObjectIds.filter(
+        (id): id is string => typeof id === 'string' && id.trim().length > 0
+      )
+    : [];
+  const objects: Record<string, InteractiveObjectPersistenceRecord> = {};
+  if (candidate.objects && typeof candidate.objects === 'object') {
+    for (const [id, entry] of Object.entries(candidate.objects)) {
+      if (!id || !entry || typeof entry !== 'object') continue;
+      const rec = entry as Partial<InteractiveObjectPersistenceRecord>;
+      const contents = Array.isArray(rec.contents)
+        ? rec.contents
+            .filter(
+              (
+                c
+              ): c is {
+                instanceId: string;
+                itemId: string;
+                quantity: number;
+                discovered?: boolean;
+                revealTimeSec?: number;
+              } =>
+                Boolean(
+                  c &&
+                    typeof c === 'object' &&
+                    typeof c.instanceId === 'string' &&
+                    c.instanceId.length > 0 &&
+                    typeof c.itemId === 'string' &&
+                    c.itemId.length > 0 &&
+                    typeof c.quantity === 'number' &&
+                    Number.isFinite(c.quantity) &&
+                    c.quantity >= 1
+                )
+            )
+            .map((c) => ({
+              instanceId: c.instanceId,
+              itemId: c.itemId,
+              quantity: Math.floor(c.quantity),
+              ...(typeof c.discovered === 'boolean'
+                ? { discovered: c.discovered }
+                : {}),
+              ...(typeof c.revealTimeSec === 'number' &&
+              Number.isFinite(c.revealTimeSec) &&
+              c.revealTimeSec >= 0
+                ? { revealTimeSec: c.revealTimeSec }
+                : {}),
+            }))
+        : [];
+      const searchStatus = isValidPersistedSearchStatus(rec.searchStatus)
+        ? rec.searchStatus === 'searching'
+          ? 'paused'
+          : rec.searchStatus
+        : undefined;
+      const searchProgressSec =
+        typeof rec.searchProgressSec === 'number' &&
+        Number.isFinite(rec.searchProgressSec) &&
+        rec.searchProgressSec >= 0
+          ? rec.searchProgressSec
+          : undefined;
+      const searchTotalSec =
+        typeof rec.searchTotalSec === 'number' &&
+        Number.isFinite(rec.searchTotalSec) &&
+        rec.searchTotalSec > 0
+          ? rec.searchTotalSec
+          : undefined;
+      objects[id] = {
+        open: Boolean(rec.open),
+        examined: Boolean(rec.examined),
+        ...(searchStatus !== undefined ? { searchStatus } : {}),
+        ...(searchProgressSec !== undefined ? { searchProgressSec } : {}),
+        ...(searchTotalSec !== undefined ? { searchTotalSec } : {}),
+        contents,
+      };
+    }
+  }
+  return {
+    removedObjectIds,
+    objects,
+  };
+}
+
+function cloneWorldInteractions(
+  state: WorldInteractionSaveState | undefined
+): WorldInteractionSaveState | undefined {
+  if (!state) return undefined;
+  const objects: Record<string, InteractiveObjectPersistenceRecord> = {};
+  for (const [id, rec] of Object.entries(state.objects)) {
+    objects[id] = {
+      open: rec.open,
+      examined: rec.examined,
+      ...(rec.searchStatus !== undefined ? { searchStatus: rec.searchStatus } : {}),
+      ...(rec.searchProgressSec !== undefined
+        ? { searchProgressSec: rec.searchProgressSec }
+        : {}),
+      ...(rec.searchTotalSec !== undefined
+        ? { searchTotalSec: rec.searchTotalSec }
+        : {}),
+      contents: rec.contents.map((c) => ({ ...c })),
+    };
+  }
+  return {
+    removedObjectIds: [...state.removedObjectIds],
+    objects,
+  };
+}
+
 export function sanitizeGameRunSave(
   raw: unknown,
   registry?: ContentRegistry,
@@ -168,6 +297,7 @@ export function sanitizeGameRunSave(
     typeof candidate.daysSurvived === 'number' && Number.isFinite(candidate.daysSurvived)
       ? Math.max(0, Math.floor(candidate.daysSurvived))
       : 0;
+  const interactions = sanitizeWorldInteractions(candidate.interactions);
 
   if (!registry) {
     if (!candidate.character || !candidate.world) return null;
@@ -178,6 +308,7 @@ export function sanitizeGameRunSave(
       character: candidate.character,
       world: candidate.world,
       daysSurvived,
+      ...(interactions ? { interactions } : {}),
     };
   }
 
@@ -188,6 +319,7 @@ export function sanitizeGameRunSave(
     character: sanitizeCharacterProfile(candidate.character, registry, locale),
     world: sanitizeWorldPosition(candidate.world, registry),
     daysSurvived,
+    ...(interactions ? { interactions } : {}),
   };
 }
 
@@ -326,6 +458,9 @@ export function saveRunToSlot(
               flags: { ...runSave.character.flags },
             },
             world: { ...runSave.world },
+            ...(runSave.interactions
+              ? { interactions: cloneWorldInteractions(runSave.interactions) }
+              : {}),
           },
         }
       : slot
