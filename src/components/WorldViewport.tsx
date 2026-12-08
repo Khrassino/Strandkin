@@ -197,6 +197,9 @@ export function WorldViewport({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (document.querySelector('[data-testid="inventory-workspace"]')) {
+          return;
+        }
         e.preventDefault();
         setPaused((prev) => !prev);
       } else if (e.key === 'F3') {
