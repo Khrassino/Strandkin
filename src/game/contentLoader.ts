@@ -6,6 +6,7 @@ import {
   validateAppearanceCatalog,
   validateCollisionCatalog,
   validateInteractionsCatalog,
+  validateInventoryCatalog,
   validateMovementCatalog,
   validatePresetsCatalog,
   validateTerrainDensityCatalog,
@@ -34,6 +35,7 @@ export const DATA_FILE_PATHS = {
   terrainSpeed: 'data/terrain_speed.json',
   terrainMap: 'data/terrain_map.json',
   interactions: 'data/interactions.json',
+  inventory: 'data/inventory.json',
 } as const;
 
 export type TextFetcher = (path: string) => Promise<string>;
@@ -150,6 +152,7 @@ export async function loadAndValidateContent(
     terrainSpeedRaw,
     terrainMapRaw,
     interactionsRaw,
+    inventoryRaw,
   ] = await Promise.all([
     loadSingle(DATA_FILE_PATHS.appearance),
     loadSingle(DATA_FILE_PATHS.traits),
@@ -162,6 +165,7 @@ export async function loadAndValidateContent(
     loadSingle(DATA_FILE_PATHS.terrainSpeed),
     loadSingle(DATA_FILE_PATHS.terrainMap),
     loadSingle(DATA_FILE_PATHS.interactions),
+    loadSingle(DATA_FILE_PATHS.inventory),
   ]);
 
   const appearance = validateAppearanceCatalog(appearanceRaw, DATA_FILE_PATHS.appearance);
@@ -193,6 +197,10 @@ export async function loadAndValidateContent(
     interactionsRaw,
     DATA_FILE_PATHS.interactions
   );
+  const inventory = validateInventoryCatalog(
+    inventoryRaw,
+    DATA_FILE_PATHS.inventory
+  );
 
   const maps: Record<string, FixedMapData> = {};
   if (resolvedBinaryFetcher) {
@@ -218,6 +226,7 @@ export async function loadAndValidateContent(
     terrainSpeed,
     terrainMap,
     interactions,
+    inventory,
     maps,
   };
 }

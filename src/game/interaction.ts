@@ -42,7 +42,9 @@ export type InteractionFailureReason =
   | 'container_closed'
   | 'empty_container'
   | 'item_not_found'
-  | 'item_undiscovered';
+  | 'item_undiscovered'
+  | 'inventory_full'
+  | 'inventory_too_heavy';
 
 export interface SearchModifierContext {
   /** Multiplicative search speed hook (1.0 = baseline) prepared for future traits/skills/fatigue. */
@@ -131,6 +133,8 @@ export interface InventoryTransferPayload {
   sourceObjectId: string;
   sourceObjectType: InteractiveObjectType;
   itemId: string;
+  /** Stable identity of the item instance when it exists in the source. */
+  instanceId: string;
   category: InteractiveItemCategory;
   name: LocalizedText;
   description: LocalizedText;
@@ -239,12 +243,30 @@ export interface WorldInteractionSaveState {
   objects: Record<string, InteractiveObjectPersistenceRecord>;
 }
 
+export type InventoryTransferRefusalReason = 'slots' | 'weight' | 'invalid';
+
+export interface TransferAcceptanceDecision {
+  /** Units that can be accepted (0 = whole transfer refused). */
+  acceptedQuantity: number;
+  reason?: InventoryTransferRefusalReason;
+}
+
+/**
+ * Capacity hook queried before an item is removed from its source. The
+ * inventory layer owns this decision; the interaction system only applies the
+ * accepted quantity so refused items stay where they are.
+ */
+export type TransferAcceptanceResolver = (
+  payload: InventoryTransferPayload
+) => TransferAcceptanceDecision;
+
 export interface InteractionSystemConfig {
   facingTiebreakEpsilonPx?: number;
   pauseOnOutOfRange?: boolean;
   pauseOnClose?: boolean;
   defaultItemRevealSec?: number;
   minSearchSec?: number;
+  resolveTransferAcceptance?: TransferAcceptanceResolver;
 }
 
 export interface RegisterInteractiveObjectInput {
@@ -448,6 +470,7 @@ export class InteractionSystem {
   private readonly pauseOnClose: boolean;
   private readonly defaultItemRevealSec: number;
   private readonly minSearchSec: number;
+  private readonly resolveTransferAcceptance?: TransferAcceptanceResolver;
   private transferSequence = 0;
 
   constructor(config?: InteractionSystemConfig) {
@@ -460,6 +483,7 @@ export class InteractionSystem {
     this.defaultItemRevealSec =
       config?.defaultItemRevealSec ?? DEFAULT_ITEM_REVEAL_SEC;
     this.minSearchSec = config?.minSearchSec ?? DEFAULT_MIN_SEARCH_SEC;
+    this.resolveTransferAcceptance = config?.resolveTransferAcceptance;
   }
 
   register(input: RegisterInteractiveObjectInput): InteractiveObjectDef {
@@ -960,14 +984,23 @@ export class InteractionSystem {
             transferredItems: [],
           };
         }
-        const [removedItem] = obj.state.contents.splice(targetIndex, 1);
-        const transfer = this.enqueueTransfer(obj, removedItem);
+        const attempt = this.attemptCollect(obj, targetIndex);
+        if (!attempt.ok) {
+          return {
+            ok: false,
+            action,
+            objectId,
+            reason: attempt.reason,
+            objectRemoved: false,
+            transferredItems: [],
+          };
+        }
         return {
           ok: true,
           action,
           objectId,
           objectRemoved: false,
-          transferredItems: [transfer],
+          transferredItems: [attempt.transfer],
         };
       }
 
@@ -988,31 +1021,61 @@ export class InteractionSystem {
         };
       }
 
-      const [removedItem] = obj.state.contents.splice(firstDiscoveredIdx, 1);
-      const transfer = this.enqueueTransfer(obj, removedItem);
+      const attempt = this.attemptCollect(obj, firstDiscoveredIdx);
+      if (!attempt.ok) {
+        return {
+          ok: false,
+          action,
+          objectId,
+          reason: attempt.reason,
+          objectRemoved: false,
+          transferredItems: [],
+        };
+      }
       return {
         ok: true,
         action,
         objectId,
         objectRemoved: false,
-        transferredItems: [transfer],
+        transferredItems: [attempt.transfer],
       };
     }
 
     // obj.type === 'pickup'
-    obj.state.collected = true;
-    const transfers = obj.state.contents.map((item) =>
-      this.enqueueTransfer(obj, item)
-    );
-    obj.state.contents = [];
-    this.objects.delete(obj.id);
-    this.removedIds.add(obj.id);
+    const transfers: InventoryTransferPayload[] = [];
+    let lastReason: InteractionFailureReason = 'inventory_full';
+    while (obj.state.contents.length > 0) {
+      const attempt = this.attemptCollect(obj, 0);
+      if (!attempt.ok) {
+        lastReason = attempt.reason;
+        break;
+      }
+      transfers.push(attempt.transfer);
+    }
+
+    if (transfers.length === 0) {
+      return {
+        ok: false,
+        action,
+        objectId,
+        reason: lastReason,
+        objectRemoved: false,
+        transferredItems: [],
+      };
+    }
+
+    const objectRemoved = obj.state.contents.length === 0;
+    if (objectRemoved) {
+      obj.state.collected = true;
+      this.objects.delete(obj.id);
+      this.removedIds.add(obj.id);
+    }
 
     return {
       ok: true,
       action,
       objectId,
-      objectRemoved: true,
+      objectRemoved,
       transferredItems: transfers,
     };
   }
@@ -1348,30 +1411,106 @@ export class InteractionSystem {
     }
   }
 
-  private enqueueTransfer(
+  /**
+   * Attempts to move one source item (or part of a stack) into the destination.
+   * The optional acceptance resolver is queried first; it may reserve/commit
+   * capacity. Refused items stay in the source untouched.
+   */
+  private attemptCollect(
     source: InteractiveObjectDef,
-    item: InteractiveItemInstance
+    index: number
+  ):
+    | { ok: true; transfer: InventoryTransferPayload }
+    | { ok: false; reason: InteractionFailureReason } {
+    const item = source.state.contents[index];
+    if (!item) {
+      return { ok: false, reason: 'item_not_found' };
+    }
+
+    const candidate = this.createTransferPayload(
+      source,
+      item,
+      item.quantity,
+      item.instanceId
+    );
+    const decision = this.resolveTransferAcceptance
+      ? this.resolveTransferAcceptance(candidate)
+      : { acceptedQuantity: item.quantity };
+    const accepted = Math.max(
+      0,
+      Math.min(
+        item.quantity,
+        Number.isFinite(decision.acceptedQuantity)
+          ? Math.floor(decision.acceptedQuantity)
+          : 0
+      )
+    );
+
+    if (accepted <= 0) {
+      return {
+        ok: false,
+        reason:
+          decision.reason === 'weight'
+            ? 'inventory_too_heavy'
+            : 'inventory_full',
+      };
+    }
+
+    if (accepted >= item.quantity) {
+      source.state.contents.splice(index, 1);
+      return { ok: true, transfer: this.enqueueTransfer(candidate) };
+    }
+
+    // Partial stack transfer: keep the remainder in the source and emit a
+    // payload carrying only the accepted units.
+    item.quantity -= accepted;
+    const partial: InventoryTransferPayload = {
+      ...candidate,
+      quantity: accepted,
+      totalWeightKg:
+        Math.round(candidate.unitWeightKg * accepted * 1000) / 1000,
+    };
+    return { ok: true, transfer: this.enqueueTransfer(partial) };
+  }
+
+  private createTransferPayload(
+    source: InteractiveObjectDef,
+    item: InteractiveItemInstance,
+    quantity: number,
+    instanceId: string
   ): InventoryTransferPayload {
     this.transferSequence += 1;
-    const payload: InventoryTransferPayload = {
+    return {
       transferId: `transfer_${this.transferSequence}_${source.id}_${item.itemId}`,
       sourceObjectId: source.id,
       sourceObjectType: source.type,
       itemId: item.itemId,
+      instanceId,
       category: item.category,
       name: { ...item.name },
       description: { ...item.description },
-      quantity: item.quantity,
+      quantity,
       unitWeightKg: item.unitWeightKg,
-      totalWeightKg: Math.round(item.unitWeightKg * item.quantity * 1000) / 1000,
+      totalWeightKg:
+        Math.round(item.unitWeightKg * quantity * 1000) / 1000,
       stackable: item.stackable,
       sequence: this.transferSequence,
     };
-    this.pendingTransfers.push(payload);
-    return {
+  }
+
+  private enqueueTransfer(
+    payload: InventoryTransferPayload
+  ): InventoryTransferPayload {
+    const stored: InventoryTransferPayload = {
       ...payload,
       name: { ...payload.name },
       description: { ...payload.description },
+    };
+    this.pendingTransfers.push(stored);
+    return {
+      ...stored,
+      name: { ...stored.name },
+      description: { ...stored.description },
     };
   }
 }

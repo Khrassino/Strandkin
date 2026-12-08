@@ -28,6 +28,7 @@ import {
   InteractionSystem,
   populateInteractionSystemFromWorld,
 } from './interaction';
+import { CharacterInventory } from './inventory';
 import {
   GameRunSave,
   SaveSlotRecord,
@@ -602,6 +603,7 @@ export interface WorldSystemsHandle {
   getZone: () => ZoneDef;
   getTerrain: () => TerrainWorld;
   getInteractionSystem: () => InteractionSystem;
+  getInventory: () => CharacterInventory;
   getWorldClock: () => WorldClock;
   dispose: () => void;
 }
@@ -663,6 +665,11 @@ export function createWorldSystemsBridge(
   );
 
   const worldClock = new WorldClock();
+  const inventory = new CharacterInventory({
+    limits: registry.inventory,
+    items: registry.interactions.items,
+    saveState: currentRunSave.inventory,
+  });
   const interactionSystem = new InteractionSystem({
     facingTiebreakEpsilonPx:
       registry.interactions.defaults.facingTiebreakEpsilonPx,
@@ -671,6 +678,9 @@ export function createWorldSystemsBridge(
     defaultItemRevealSec:
       registry.interactions.defaults.search.defaultItemRevealSec,
     minSearchSec: registry.interactions.defaults.search.minSearchSec,
+    // The inventory owns transfer capacity and commits the accepted units;
+    // the interaction system keeps the remainder in its source container.
+    resolveTransferAcceptance: (payload) => inventory.addTransfer(payload),
   });
   populateInteractionSystemFromWorld(interactionSystem, {
     zone,
@@ -699,8 +709,23 @@ export function createWorldSystemsBridge(
   const applyOutcomeSideEffects = (outcome: InteractionOutcome | null) => {
     if (!outcome) return;
     bus.emit('interaction:actionExecuted', outcome);
-    if (!outcome.ok) return;
+    if (!outcome.ok) {
+      if (
+        outcome.reason === 'inventory_full' ||
+        outcome.reason === 'inventory_too_heavy'
+      ) {
+        bus.emit('inventory:transferRefused', {
+          objectId: outcome.objectId,
+          reason:
+            outcome.reason === 'inventory_too_heavy' ? 'weight' : 'slots',
+        });
+      }
+      return;
+    }
 
+    // The acceptance resolver already committed accepted units to the
+    // inventory before the source was mutated. Emit feedback and persist the
+    // resulting snapshot; never add the item a second time here.
     for (const transfer of outcome.transferredItems) {
       bus.emit('interaction:itemTransferred', transfer);
     }
@@ -708,7 +733,14 @@ export function createWorldSystemsBridge(
     currentRunSave = {
       ...currentRunSave,
       interactions: interactionSystem.exportSaveState(),
+      ...(outcome.transferredItems.length > 0
+        ? { inventory: inventory.exportSaveState() }
+        : {}),
     };
+
+    if (outcome.transferredItems.length > 0) {
+      bus.emit('inventory:stateUpdated', inventory.getSnapshot());
+    }
 
     if (
       outcome.objectRemoved ||
@@ -825,6 +857,7 @@ export function createWorldSystemsBridge(
     currentRunSave = {
       ...currentRunSave,
       interactions: interactionSystem.exportSaveState(),
+      inventory: inventory.exportSaveState(),
     };
     const existingSlots: SaveSlotRecord[] = loadSaveSlots(storage, registry);
     const updatedAtIso = new Date().toISOString();
@@ -866,6 +899,7 @@ export function createWorldSystemsBridge(
     getZone: () => zone,
     getTerrain: () => terrain,
     getInteractionSystem: () => interactionSystem,
+    getInventory: () => inventory,
     getWorldClock: () => worldClock,
     dispose: () => {
       unsubPause();

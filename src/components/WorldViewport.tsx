@@ -9,6 +9,11 @@ import {
   InteractionHudSnapshot,
   InventoryTransferPayload,
 } from '../game/interaction';
+import {
+  CharacterInventory,
+  type InventoryHudSnapshot,
+  type InventoryRefusalReason,
+} from '../game/inventory';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 import { mountPhaserWorld, WorldControllerHandle } from '../world/PhaserWorldController';
@@ -83,6 +88,16 @@ export function WorldViewport({
   );
   const [interactionFeedback, setInteractionFeedback] =
     useState<InventoryTransferPayload | null>(null);
+  const [inventorySnapshot, setInventorySnapshot] =
+    useState<InventoryHudSnapshot>(() =>
+      new CharacterInventory({
+        limits: registry.inventory,
+        items: registry.interactions.items,
+        saveState: initialRunSave.inventory,
+      }).getSnapshot()
+    );
+  const [inventoryRefusal, setInventoryRefusal] =
+    useState<InventoryRefusalReason | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -127,7 +142,19 @@ export function WorldViewport({
 
     const unsubItemTransferred = bus.on('interaction:itemTransferred', (transfer) => {
       setInteractionFeedback(transfer);
+      setInventoryRefusal(null);
     });
+
+    const unsubInventory = bus.on('inventory:stateUpdated', (snapshot) => {
+      setInventorySnapshot(snapshot);
+    });
+
+    const unsubInventoryRefused = bus.on(
+      'inventory:transferRefused',
+      ({ reason }) => {
+        setInventoryRefusal(reason);
+      }
+    );
 
     return () => {
       unsubWorldState();
@@ -137,6 +164,8 @@ export function WorldViewport({
       unsubPresetSwitched();
       unsubInteractionState();
       unsubItemTransferred();
+      unsubInventory();
+      unsubInventoryRefused();
       controller.destroy();
       controllerRef.current = null;
     };
@@ -158,6 +187,12 @@ export function WorldViewport({
     const timer = window.setTimeout(() => setInteractionFeedback(null), 2400);
     return () => window.clearTimeout(timer);
   }, [interactionFeedback]);
+
+  useEffect(() => {
+    if (!inventoryRefusal) return;
+    const timer = window.setTimeout(() => setInventoryRefusal(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [inventoryRefusal]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -211,6 +246,8 @@ export function WorldViewport({
         debugVisible={debugVisible}
         interactionSnapshot={interactionSnapshot}
         interactionFeedback={interactionFeedback}
+        inventorySnapshot={inventorySnapshot}
+        inventoryRefusal={inventoryRefusal}
         bus={bus}
         onTogglePause={() => setPaused((prev) => !prev)}
       />

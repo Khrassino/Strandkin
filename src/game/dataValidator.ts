@@ -360,7 +360,22 @@ export interface InteractiveItemCatalogDef {
   description: LocalizedText;
   weightKg: number;
   stackable: boolean;
+  /** Optional per-item stack ceiling; falls back to inventory.defaultStackLimit. */
+  maxStack?: number;
   searchRevealSec?: number;
+}
+
+/**
+ * Centralised character inventory limits. Content-owned so balance can change
+ * without touching simulation or UI code.
+ */
+export interface InventoryDataCatalog {
+  /** Maximum number of occupied slots in the base character inventory. */
+  maxSlots: number;
+  /** Maximum total carried weight in kilograms. */
+  maxWeightKg: number;
+  /** Default maximum quantity per stack for stackable items. */
+  defaultStackLimit: number;
 }
 
 export interface LootTableEntryDef {
@@ -425,6 +440,7 @@ export interface ContentRegistry {
   terrainSpeed: TerrainSpeedCatalog;
   terrainMap: TerrainMapCatalog;
   interactions: InteractionsDataCatalog;
+  inventory: InventoryDataCatalog;
   /** Fixed maps keyed by `mapId`; empty when no binary fetcher was provided. */
   maps: Record<string, FixedMapData>;
 }
@@ -3158,6 +3174,24 @@ export function validateInteractionsCatalog(
         'Expected a boolean.'
       );
     }
+    const maxStack =
+      obj.maxStack === undefined
+        ? undefined
+        : assertPositiveNumber(file, `${field}.maxStack`, obj.maxStack);
+    if (maxStack !== undefined && !Number.isInteger(maxStack)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.maxStack`,
+        'Expected a positive integer.'
+      );
+    }
+    if (maxStack !== undefined && !obj.stackable) {
+      throw new ContentValidationError(
+        file,
+        `${field}.maxStack`,
+        'Non-stackable items cannot define maxStack.'
+      );
+    }
     const searchRevealSec =
       obj.searchRevealSec === undefined
         ? undefined
@@ -3177,6 +3211,7 @@ export function validateInteractionsCatalog(
       ),
       weightKg,
       stackable: obj.stackable,
+      ...(maxStack === undefined ? {} : { maxStack }),
       ...(searchRevealSec === undefined ? {} : { searchRevealSec }),
     };
   }
@@ -3463,6 +3498,41 @@ export function validateInteractionsCatalog(
     objectTemplates,
     extraWorldObjects,
   };
+}
+
+export function validateInventoryCatalog(
+  raw: unknown,
+  file = 'data/inventory.json'
+): InventoryDataCatalog {
+  const root = assertObject(file, '(root)', raw);
+  const maxSlots = assertPositiveNumber(file, 'maxSlots', root.maxSlots);
+  const maxWeightKg = assertPositiveNumber(
+    file,
+    'maxWeightKg',
+    root.maxWeightKg
+  );
+  const defaultStackLimit = assertPositiveNumber(
+    file,
+    'defaultStackLimit',
+    root.defaultStackLimit
+  );
+
+  if (!Number.isInteger(maxSlots)) {
+    throw new ContentValidationError(
+      file,
+      'maxSlots',
+      'Expected a positive integer.'
+    );
+  }
+  if (!Number.isInteger(defaultStackLimit)) {
+    throw new ContentValidationError(
+      file,
+      'defaultStackLimit',
+      'Expected a positive integer.'
+    );
+  }
+
+  return { maxSlots, maxWeightKg, defaultStackLimit };
 }
 
 

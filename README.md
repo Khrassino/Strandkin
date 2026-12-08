@@ -83,6 +83,8 @@ Arquivos atuais:
 | `movement.json` | Escala de movimento, modos, vigor e carga |
 | `terrain_speed.json` | Multiplicadores de velocidade por material e neve |
 | `terrain_map.json` | Catálogo fixo dos 12 terrenos (material, bloqueio, cor, regras de troncos/ravinas) |
+| `interactions.json` | Itens, tabelas de saque, templates de objetos interativos e parâmetros de busca |
+| `inventory.json` | Limites centrais do inventário do personagem: espaços, peso máximo e limite padrão por pilha |
 | `maps/zona1/` | Mapa fixo autoral: 4 grades `.raw` 440 × 360 (blocos de 4 m), `zona1.json` e `objects.json` |
 
 ### Adicionando um novo arquivo JSON
@@ -99,6 +101,8 @@ Nunca coloque números de balanceamento diretamente na lógica: leia do catálog
 ## Testes e CI
 
 `npm test` cobre validação de conteúdo, criação de personagem, salvamento, terreno procedural, vegetação, passagens estreitas e o sistema de movimento/vigor (94,4 e 155,6 px/s, 100 m andando em 42,4 s, 100 de resistência em 40 s no nível Normal, 5 níveis de condicionamento de 5,0 a 1,0/s, 0,8× a 1,2× de velocidade e 0,6× a 1,4× de recuperação, 5 níveis de peso corporal de 15 a 13 km/h, 0,8× a 1,4× de consumo e 1,2× a 0,8× de recuperação, recuperação parado mais rápida que andando, multiplicador linear de carga, `intenseRun` desativado ignorado, esgotamento, terreno e independência de framerate) e o mapa fixo (grades `.raw`, erros por arquivo/campo, bloqueio fora da zona, ravinas e pontes, spawn livre, parede de densidade 255, `mapId` padrão e saves antigos).
+
+O inventário híbrido é coberto por testes próprios: pilhas com limite, itens não empilháveis, recusa por espaços/peso, transferência parcial, idempotência, save/load, compatibilidade com saves antigos e coleta real em recipientes do mapa fixo.
 
 O workflow `.github/workflows/ci.yml` roda em todo push e pull request:
 

@@ -15,6 +15,11 @@ import type {
   InteractiveObjectPersistenceRecord,
   WorldInteractionSaveState,
 } from './interaction';
+import {
+  cloneInventorySaveState,
+  sanitizeInventorySaveState,
+  type InventorySaveState,
+} from './inventory';
 
 export type SaveMapId = 'zona1' | 'testes';
 
@@ -45,6 +50,8 @@ export interface GameRunSave {
   daysSurvived: number;
   /** Optional prepared state for persistent world interactions (containers, pickups). */
   interactions?: WorldInteractionSaveState;
+  /** Optional character inventory (items, quantities, instance ids and limits). */
+  inventory?: InventorySaveState;
 }
 
 export interface SaveSlotRecord {
@@ -298,6 +305,7 @@ export function sanitizeGameRunSave(
       ? Math.max(0, Math.floor(candidate.daysSurvived))
       : 0;
   const interactions = sanitizeWorldInteractions(candidate.interactions);
+  const inventory = sanitizeInventorySaveState(candidate.inventory);
 
   if (!registry) {
     if (!candidate.character || !candidate.world) return null;
@@ -309,6 +317,7 @@ export function sanitizeGameRunSave(
       world: candidate.world,
       daysSurvived,
       ...(interactions ? { interactions } : {}),
+      ...(inventory ? { inventory } : {}),
     };
   }
 
@@ -320,6 +329,7 @@ export function sanitizeGameRunSave(
     world: sanitizeWorldPosition(candidate.world, registry),
     daysSurvived,
     ...(interactions ? { interactions } : {}),
+    ...(inventory ? { inventory } : {}),
   };
 }
 
@@ -460,6 +470,9 @@ export function saveRunToSlot(
             world: { ...runSave.world },
             ...(runSave.interactions
               ? { interactions: cloneWorldInteractions(runSave.interactions) }
+              : {}),
+            ...(runSave.inventory
+              ? { inventory: cloneInventorySaveState(runSave.inventory) }
               : {}),
           },
         }

@@ -16,6 +16,10 @@ import type {
   InteractiveWorldVisualEntry,
   InventoryTransferPayload,
 } from './interaction';
+import type {
+  InventoryHudSnapshot,
+  InventoryRefusalReason,
+} from './inventory';
 import type { GameRunSave, SaveSlotRecord } from './saves';
 
 export interface WorldInputEvent {
@@ -141,6 +145,11 @@ export interface GameEventMap {
   'interaction:itemTransferred': InventoryTransferPayload;
   'interaction:worldObjectsChanged': {
     objects: InteractiveWorldVisualEntry[];
+  };
+  'inventory:stateUpdated': InventoryHudSnapshot;
+  'inventory:transferRefused': {
+    objectId: string;
+    reason: InventoryRefusalReason;
   };
   'world:exitToMenu': Record<string, never>;
 }

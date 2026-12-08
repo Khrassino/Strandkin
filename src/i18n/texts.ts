@@ -332,6 +332,16 @@ export interface LocaleTexts {
       examinedPrefix: string;
       categories: Record<InteractiveItemCategory, string>;
     };
+    inventory: {
+      title: string;
+      slotsLabel: string;
+      weightLabel: string;
+      empty: string;
+      unitWeightLabel: string;
+      totalWeightLabel: string;
+      refusedSlots: string;
+      refusedWeight: string;
+    };
   };
   dataError: {
     kicker: string;
@@ -780,6 +790,16 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           document: 'Documento',
         },
       },
+      inventory: {
+        title: 'Mochila',
+        slotsLabel: 'Espaços',
+        weightLabel: 'Peso',
+        empty: 'Mochila vazia.',
+        unitWeightLabel: 'un',
+        totalWeightLabel: 'total',
+        refusedSlots: 'Sem espaço na mochila.',
+        refusedWeight: 'Peso demais para carregar.',
+      },
     },
     dataError: {
       kicker: 'Erro de Inicialização',
@@ -1225,6 +1245,16 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           material: 'Material',
           document: 'Document',
         },
+      },
+      inventory: {
+        title: 'Pack',
+        slotsLabel: 'Slots',
+        weightLabel: 'Weight',
+        empty: 'Pack is empty.',
+        unitWeightLabel: 'ea',
+        totalWeightLabel: 'total',
+        refusedSlots: 'No room left in the pack.',
+        refusedWeight: 'Too heavy to carry.',
       },
     },
     dataError: {

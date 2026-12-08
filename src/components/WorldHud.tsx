@@ -22,9 +22,14 @@ import {
   InteractionHudSnapshot,
   InventoryTransferPayload,
 } from '../game/interaction';
+import type {
+  InventoryHudSnapshot,
+  InventoryRefusalReason,
+} from '../game/inventory';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 import { InteractionPanel } from './InteractionPanel';
+import { InventoryPanel } from './InventoryPanel';
 
 type DebugPanelTabId = 'physique' | 'world' | 'metrics';
 
@@ -44,6 +49,8 @@ interface WorldHudProps {
   debugVisible: boolean;
   interactionSnapshot: InteractionHudSnapshot;
   interactionFeedback: InventoryTransferPayload | null;
+  inventorySnapshot: InventoryHudSnapshot;
+  inventoryRefusal: InventoryRefusalReason | null;
   bus: GameEventBus;
   onTogglePause: () => void;
 }
@@ -64,6 +71,8 @@ export function WorldHud({
   debugVisible,
   interactionSnapshot,
   interactionFeedback,
+  inventorySnapshot,
+  inventoryRefusal,
   bus,
   onTogglePause,
 }: WorldHudProps) {
@@ -278,6 +287,16 @@ export function WorldHud({
           feedbackTransfer={interactionFeedback}
           pixelsPerMeter={registry.movement.scale.pixelsPerMeter}
           bus={bus}
+        />
+      )}
+
+      {/* Character inventory, separate from container contents on the left */}
+      {!paused && (
+        <InventoryPanel
+          texts={texts}
+          locale={locale}
+          snapshot={inventorySnapshot}
+          refusal={inventoryRefusal}
         />
       )}
 

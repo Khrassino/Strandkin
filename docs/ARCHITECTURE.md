@@ -49,7 +49,9 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `data/terrain_speed.json`
   - Multiplicadores de velocidade por material de solo (`base`, `moss`, `soil`, `litter`), multiplicador de neve e limiar de cobertura (`snowCoverThreshold`).
 - `data/interactions.json`
-  - Catálogo de objetos interativos, itens (com `searchRevealSec`), tabelas de saque determinísticas (`bagagem_aviao`, `destrocos_fuselagem`, `destrocos_asa`, `acampamento_pobre`, `test_crate`, `vazio`), templates por tipo (`pickup`, `container` com `searchProfile` configurável para malas/mochilas/caixotes/destroços da aeronave e `examinable`), parâmetros padrão de busca (`defaults.search`), raios de alcance e objetos extras por zona (`zona1`, `test_zone`).
+  - Catálogo de objetos interativos, itens (com `searchRevealSec` e `maxStack` opcional), tabelas de saque determinísticas (`bagagem_aviao`, `destrocos_fuselagem`, `destrocos_asa`, `acampamento_pobre`, `test_crate`, `vazio`), templates por tipo (`pickup`, `container` com `searchProfile` configurável para malas/mochilas/caixotes/destroços da aeronave e `examinable`), parâmetros padrão de busca (`defaults.search`), raios de alcance e objetos extras por zona (`zona1`, `test_zone`).
+- `data/inventory.json`
+  - Fonte única dos limites do inventário base do personagem: `maxSlots`, `maxWeightKg` e `defaultStackLimit` (usado quando o item não define `maxStack` próprio).
 - `src/data/difficulties.ts` & `src/data/rules.ts`
   - Definições existentes de presets de dificuldade (`normal`, `punitivo`, `severo`) e regras adicionais (`Morte`, `Itens ao morrer`, `Salvamento`).
 
@@ -57,7 +59,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `src/game/events.ts`
   - `GameEventBus` tipado (`on`, `off`, `emit`, `clear`) e instância compartilhada `gameEventBus` com catálogo completo de eventos da aplicação.
 - `src/game/dataValidator.ts`
-  - Parser e validador de esquema puro para `data/appearance.json`, `data/traits.json`, `data/presets.json`, `data/zones.json`, `data/vegetation.json`, `data/collision.json`, `data/terrain_density.json`, `data/movement.json` e `data/terrain_speed.json`. Emite/lança `ContentValidationError` (`{ file, field, message }`).
+  - Parser e validador de esquema puro para `data/appearance.json`, `data/traits.json`, `data/presets.json`, `data/zones.json`, `data/vegetation.json`, `data/collision.json`, `data/terrain_density.json`, `data/movement.json`, `data/terrain_speed.json`, `data/interactions.json` e `data/inventory.json`. Emite/lança `ContentValidationError` (`{ file, field, message }`).
 - `src/game/mapValidator.ts`
   - Valida `data/terrain_map.json` e o payload de mapa fixo (dimensões, ids, cores, regras, grades uint8 e campos de `zona1.json`/`objects.json`). Cada falha inclui o arquivo e o campo exatos.
 - `src/game/mapLoader.ts`
@@ -90,9 +92,11 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - `scatterPresets.ts`: tabela de pesos/escala/variantes sazonais dos props gerados (sem sprites de arbusto).
   - `vegetation/vegetationGenerator.ts`, `hexLattice.ts`, `pathMap.ts`, `scale.ts`: geração determinística por grade hexagonal respeitando densidade em `treesPerHectare` (`data/terrain_density.json`), espaçamento mínimo (`>= 0,6 m`) entre troncos gerados/autorais, exclusão em corpos d'água e flood-fill de alcançabilidade em grade de `0,1 m`.
 - `src/game/saves.ts`
-  - Persistência em 3 slots no `localStorage` (`strandkin_saves_v1`), armazenando metadados do slot + `GameRunSave` (`version: 2`, personagem completo, aparência, traços, antecedente/flags, objetivo, dificuldade, regras, zona, posição/ângulo e estado opcional `interactions`), além de `switchSavePresetFlagsOnly`.
+  - Persistência em 3 slots no `localStorage` (`strandkin_saves_v1`), armazenando metadados do slot + `GameRunSave` (`version: 2`, personagem completo, aparência, traços, antecedente/flags, objetivo, dificuldade, regras, zona, posição/ângulo e estados opcionais `interactions` e `inventory`), com sanitização de saves antigos e `switchSavePresetFlagsOnly`.
 - `src/game/interaction.ts`
-  - Sistema puro de interação com objetos do mundo (`InteractionSystem`, `populateInteractionSystemFromWorld`, `rollDeterministicLoot`): cadastro e remoção por `id` único (incluindo partes da aeronave `map_vehicle`), detecção por distância (`interactionRangePx`), resolução determinística do alvo prioritário (distância + alinhamento de `facingAngle` dentro de `facingTiebreakEpsilonPx`), ações contextuais (`examine`, `open`, `close`, `search`, `pause_search`, `collect`), busca temporizada progressiva (`tickSearch`) com revelação gradual por item, interrupção/retomada sem re-rolagem (`pauseActiveSearches`, saída do alcance, fechamento e pausa do jogo), travamento estrito contra coleta de itens ainda não descobertos (`item_undiscovered`), ganchos `SearchModifierContext` / `discoveryConditionTag`, remoção lógica completa de itens soltos (`pickup`), fila tipada `InventoryTransferPayload` preparada para o futuro inventário e serialização completa de progresso de busca e flags `discovered` em `WorldInteractionSaveState`.
+  - Sistema puro de interação com objetos do mundo (`InteractionSystem`, `populateInteractionSystemFromWorld`, `rollDeterministicLoot`): cadastro e remoção por `id` único (incluindo partes da aeronave `map_vehicle`), detecção por distância (`interactionRangePx`), resolução determinística do alvo prioritário (distância + alinhamento de `facingAngle` dentro de `facingTiebreakEpsilonPx`), ações contextuais (`examine`, `open`, `close`, `search`, `pause_search`, `collect`), busca temporizada progressiva (`tickSearch`) com revelação gradual por item, interrupção/retomada sem re-rolagem (`pauseActiveSearches`, saída do alcance, fechamento e pausa do jogo), travamento estrito contra coleta de itens ainda não descobertos (`item_undiscovered`), ganchos `SearchModifierContext` / `discoveryConditionTag`, remoção lógica completa de itens soltos (`pickup`), fila tipada `InventoryTransferPayload` (com `instanceId` estável) e gancho `resolveTransferAcceptance` que consulta a capacidade antes de remover o item da origem, permitindo recusa ou transferência parcial sem perder/duplicar itens; serialização completa de progresso de busca e flags `discovered` em `WorldInteractionSaveState`.
+- `src/game/inventory.ts`
+  - Modelo puro do inventário do personagem (`CharacterInventory`, sem Phaser/React/EventBus): capacidade híbrida por espaços e peso, pilhas com limite (`maxStack` por item ou `defaultStackLimit`), itens não empilháveis em espaços individuais, aceitação/recusa/transferência parcial determinística, remoção, `snapshot` para HUD, estado de save (`items`, `instanceId`, `quantity` e limites usados) e validação na carga. A API é preparada para futuras mochilas, bolsos e estoques compartilhados.
 - `src/game/settings.ts` & `src/game/audio.ts`
   - Preferências locais (`pt-BR`/`en`, volumes, grão, partículas, movimento reduzido, sensibilidade) e síntese sonora discreta do menu.
 
@@ -120,8 +124,8 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - Etapa 3 da criação (**Predisposições**): exibe o saldo de pontos em tempo real (iniciando em `0` e deduzindo eventual custo da vestimenta inicial selecionada), duas colunas (*Positivas* com custo negativo e *Negativas* com bônus positivo), bloqueio automático de opostos incompatíveis, preview dinâmico das flags geradas e trava impedindo avançar à Zona de Testes enquanto o saldo total estiver negativo (`balance < 0`).
 - `LoadGamePanel.tsx`:
   - Lista os 3 slots e inicia a jornada salva diretamente no mundo Phaser na zona e posição gravadas.
-- `WorldViewport.tsx`, `WorldHud.tsx` & `InteractionPanel.tsx`:
-  - Hospeda o canvas Phaser 4 e exibe HUD minimalista (nome/antecedente, objetivo, zona, coordenadas, painel contextual discreto de interação de objetos, barra minimalista de vigor, botão rápido de salvar, painel `F3` em abas e diálogo `Esc` com salvamento em slots, troca de antecedente alterando apenas flags e retorno ao menu).
+- `WorldViewport.tsx`, `WorldHud.tsx`, `InteractionPanel.tsx` & `InventoryPanel.tsx`:
+  - Hospeda o canvas Phaser 4 e exibe HUD minimalista (nome/antecedente, objetivo, zona, coordenadas, painel contextual discreto de interação de objetos, painel separado do inventário do personagem com espaços/peso/itens, barra minimalista de vigor, botão rápido de salvar, painel `F3` em abas e diálogo `Esc` com salvamento em slots, troca de antecedente alterando apenas flags e retorno ao menu).
 - `DataErrorScreen.tsx`:
   - Tela de erro exibida quando qualquer JSON em `/data/` falha na validação de sintaxe ou esquema, mostrando arquivo e campo exatos.
 

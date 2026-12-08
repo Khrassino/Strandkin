@@ -165,6 +165,7 @@ test('loadAndValidateContent uses consolidated bundles and recovers from HTTP 42
     'data/terrain_speed.json',
     'data/terrain_map.json',
     'data/interactions.json',
+    'data/inventory.json',
     'data/maps/zona1/zona1.json',
     'data/maps/zona1/objects.json',
   ];
@@ -269,6 +270,7 @@ test('loadAndValidateContent falls back to individual files on 404 bundle and pr
     'data/terrain_speed.json',
     'data/terrain_map.json',
     'data/interactions.json',
+    'data/inventory.json',
   ];
   for (const rel of basePaths) {
     jsonFiles[rel] = await fs.readFile(path.join(process.cwd(), rel), 'utf-8');
