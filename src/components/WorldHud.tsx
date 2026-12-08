@@ -322,7 +322,7 @@ export function WorldHud({
       )}
 
       {/* Character inventory, separate from container contents on the left */}
-      {!paused && (
+      {!paused && !inventoryOpen && (
         <InventoryPanel
           texts={texts}
           locale={locale}
