@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InventoryWorkspace } from './inventory/InventoryWorkspace';
 import { ContentRegistry, TreeSeasonId, getLocalizedText } from '../game/dataValidator';
 import {
   DEFAULT_DEBUG_LAYER_VISIBILITY,
@@ -108,6 +109,7 @@ export function WorldHud({
   );
   const [activeDebugTab, setActiveDebugTab] =
     useState<DebugPanelTabId>('physique');
+  const [inventoryOpen, setInventoryOpen] = useState(false);
 
   const activeConditioning = resolveConditioningLevelDef(
     worldPosition.conditioningLevel,
@@ -219,6 +221,16 @@ export function WorldHud({
 
             <button
               type="button"
+              data-testid="hud-inventory-toggle"
+              aria-expanded={inventoryOpen}
+              onClick={() => setInventoryOpen((open) => !open)}
+              className="border border-white/18 bg-white/[0.05] px-2.5 py-1 text-[11px] uppercase tracking-[0.14em] text-[#ECE8DF] transition-colors duration-150 hover:bg-white/[0.12] cursor-pointer whitespace-nowrap"
+            >
+              {t.inventory.openButton}
+            </button>
+
+            <button
+              type="button"
               data-testid="hud-menu-toggle"
               onClick={onTogglePause}
               className="border border-white/18 bg-white/[0.05] px-2.5 py-1 text-[11px] uppercase tracking-[0.14em] text-[#ECE8DF] transition-colors duration-150 hover:bg-white/[0.12] cursor-pointer whitespace-nowrap"
@@ -297,6 +309,18 @@ export function WorldHud({
           locale={locale}
           snapshot={inventorySnapshot}
           refusal={inventoryRefusal}
+        />
+      )}
+
+      {!paused && inventoryOpen && (
+        <InventoryWorkspace
+          texts={texts}
+          locale={locale}
+          registry={registry}
+          inventory={inventorySnapshot}
+          interaction={interactionSnapshot}
+          bus={bus}
+          onClose={() => setInventoryOpen(false)}
         />
       )}
 
