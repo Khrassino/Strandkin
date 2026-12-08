@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { InventoryWorkspace } from './inventory/InventoryWorkspace';
 import { ContentRegistry, TreeSeasonId, getLocalizedText } from '../game/dataValidator';
 import {
@@ -110,6 +110,25 @@ export function WorldHud({
   const [activeDebugTab, setActiveDebugTab] =
     useState<DebugPanelTabId>('physique');
   const [inventoryOpen, setInventoryOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      ) {
+        return;
+      }
+      if (event.key.toLowerCase() === 'i' && !paused) {
+        event.preventDefault();
+        setInventoryOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [paused]);
 
   const activeConditioning = resolveConditioningLevelDef(
     worldPosition.conditioningLevel,
