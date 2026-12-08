@@ -148,6 +148,23 @@ export function InventoryWorkspace({
     if (selectedScope === scope) {
       moveWithinBoard(scope, selectedUid, x, y);
     } else {
+      if (!selectedItem) return;
+      const destinationBoard = scope === 'pack' ? packBoard : lootBoard;
+      const destinationItems = scope === 'pack'
+        ? [...packItems, selectedItem]
+        : [...lootItems, selectedItem];
+      const preview = placeItem(
+        destinationBoard,
+        destinationItems,
+        selectedUid,
+        x,
+        y,
+        false
+      );
+      if (!preview) {
+        setMessage(ti.placementInvalid);
+        return;
+      }
       transfer(selectedScope, selectedUid);
     }
   };
@@ -164,6 +181,7 @@ export function InventoryWorkspace({
         rotateSelected();
       } else if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopImmediatePropagation();
         if (selectedUid || selectedGearId) {
           setSelectedUid(null);
           setSelectedGearId(null);
