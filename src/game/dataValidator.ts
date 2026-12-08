@@ -362,6 +362,10 @@ export interface InteractiveItemCatalogDef {
   stackable: boolean;
   /** Optional per-item stack ceiling; falls back to inventory.defaultStackLimit. */
   maxStack?: number;
+  /** Optional visual grid footprint width in cells (defaults to 1). */
+  gridWidth?: number;
+  /** Optional visual grid footprint height in cells (defaults to 1). */
+  gridHeight?: number;
   searchRevealSec?: number;
 }
 
@@ -3192,6 +3196,28 @@ export function validateInteractionsCatalog(
         'Non-stackable items cannot define maxStack.'
       );
     }
+    const gridWidth =
+      obj.gridWidth === undefined
+        ? undefined
+        : assertPositiveNumber(file, `${field}.gridWidth`, obj.gridWidth);
+    if (gridWidth !== undefined && !Number.isInteger(gridWidth)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.gridWidth`,
+        'Expected a positive integer.'
+      );
+    }
+    const gridHeight =
+      obj.gridHeight === undefined
+        ? undefined
+        : assertPositiveNumber(file, `${field}.gridHeight`, obj.gridHeight);
+    if (gridHeight !== undefined && !Number.isInteger(gridHeight)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.gridHeight`,
+        'Expected a positive integer.'
+      );
+    }
     const searchRevealSec =
       obj.searchRevealSec === undefined
         ? undefined
@@ -3212,6 +3238,8 @@ export function validateInteractionsCatalog(
       weightKg,
       stackable: obj.stackable,
       ...(maxStack === undefined ? {} : { maxStack }),
+      ...(gridWidth === undefined ? {} : { gridWidth }),
+      ...(gridHeight === undefined ? {} : { gridHeight }),
       ...(searchRevealSec === undefined ? {} : { searchRevealSec }),
     };
   }

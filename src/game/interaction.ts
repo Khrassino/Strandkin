@@ -44,7 +44,8 @@ export type InteractionFailureReason =
   | 'item_not_found'
   | 'item_undiscovered'
   | 'inventory_full'
-  | 'inventory_too_heavy';
+  | 'inventory_too_heavy'
+  | 'invalid_deposit';
 
 export interface SearchModifierContext {
   /** Multiplicative search speed hook (1.0 = baseline) prepared for future traits/skills/fatigue. */
@@ -143,6 +144,26 @@ export interface InventoryTransferPayload {
   totalWeightKg: number;
   stackable: boolean;
   sequence: number;
+}
+
+/** Item data required to put a character-inventory stack back into a container. */
+export interface ContainerDepositItem {
+  itemId: string;
+  category: InteractiveItemCategory;
+  name: LocalizedText;
+  description: LocalizedText;
+  quantity: number;
+  unitWeightKg: number;
+  stackable: boolean;
+  maxStack?: number;
+  preferredInstanceId?: string;
+}
+
+export interface ContainerDepositOutcome {
+  ok: boolean;
+  objectId: string;
+  depositedQuantity: number;
+  reason?: InteractionFailureReason;
 }
 
 export interface InteractionOutcome {
@@ -472,6 +493,7 @@ export class InteractionSystem {
   private readonly minSearchSec: number;
   private readonly resolveTransferAcceptance?: TransferAcceptanceResolver;
   private transferSequence = 0;
+  private depositSequence = 0;
 
   constructor(config?: InteractionSystemConfig) {
     this.facingTiebreakEpsilonPx = Math.max(
@@ -1078,6 +1100,107 @@ export class InteractionSystem {
       objectRemoved,
       transferredItems: transfers,
     };
+  }
+
+  /**
+   * Puts a stack from the character inventory back into an open container.
+   * Used by the grid inventory prototype for backpack -> recipient transfers.
+   * Capacity/weight checks are the caller's responsibility after removal.
+   */
+  depositItem(
+    objectId: string,
+    item: ContainerDepositItem,
+    quantity: number,
+    actor?: InteractionActorContext
+  ): ContainerDepositOutcome {
+    const obj = this.objects.get(objectId);
+    if (!obj || obj.state.collected) {
+      return {
+        ok: false,
+        objectId,
+        depositedQuantity: 0,
+        reason: 'not_found',
+      };
+    }
+    if (obj.type !== 'container') {
+      return {
+        ok: false,
+        objectId,
+        depositedQuantity: 0,
+        reason: 'action_unavailable',
+      };
+    }
+    if (actor) {
+      const dist = Math.hypot(obj.x - actor.x, obj.y - actor.y);
+      if (dist > obj.interactionRangePx) {
+        return {
+          ok: false,
+          objectId,
+          depositedQuantity: 0,
+          reason: 'out_of_range',
+        };
+      }
+    }
+    if (obj.state.requiresOpenToSearch && !obj.state.open) {
+      return {
+        ok: false,
+        objectId,
+        depositedQuantity: 0,
+        reason: 'container_closed',
+      };
+    }
+
+    const amount = Number.isFinite(quantity) ? Math.floor(quantity) : 0;
+    if (
+      amount < 1 ||
+      !item.itemId ||
+      !Number.isFinite(item.unitWeightKg) ||
+      item.unitWeightKg < 0
+    ) {
+      return {
+        ok: false,
+        objectId,
+        depositedQuantity: 0,
+        reason: 'invalid_deposit',
+      };
+    }
+
+    if (item.stackable) {
+      const compatible = obj.state.contents.find(
+        (entry) => entry.itemId === item.itemId && entry.stackable
+      );
+      if (compatible) {
+        compatible.quantity += amount;
+        compatible.discovered = true;
+        return { ok: true, objectId, depositedQuantity: amount };
+      }
+    }
+
+    this.depositSequence += 1;
+    const baseId =
+      item.preferredInstanceId ??
+      `${objectId}__deposit_${this.depositSequence}_${item.itemId}`;
+    let instanceId = baseId;
+    let suffix = 2;
+    while (obj.state.contents.some((entry) => entry.instanceId === instanceId)) {
+      instanceId = `${baseId}~${suffix}`;
+      suffix += 1;
+    }
+
+    obj.state.contents.push({
+      instanceId,
+      itemId: item.itemId,
+      category: item.category,
+      name: { ...item.name },
+      description: { ...item.description },
+      quantity: amount,
+      unitWeightKg: item.unitWeightKg,
+      stackable: item.stackable,
+      discovered: true,
+      revealTimeSec: 0,
+    });
+
+    return { ok: true, objectId, depositedQuantity: amount };
   }
 
   performPrimaryAction(actor: InteractionActorContext): InteractionOutcome | null {

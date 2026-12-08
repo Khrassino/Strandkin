@@ -991,6 +991,68 @@ test('zona1 extra objects are walkable and createWorldSystemsBridge freezes Worl
   }
 });
 
+test('depositItem puts stacks back into an open container and merges compatible stacks', () => {
+  const system = new InteractionSystem();
+  system.register({
+    id: 'crate_deposit',
+    type: 'container',
+    x: 0,
+    y: 0,
+    interactionRangePx: 60,
+    label: { 'pt-BR': 'Caixa', en: 'Crate' },
+    description: { 'pt-BR': 'Uma caixa.', en: 'A crate.' },
+    requiresOpenToSearch: true,
+    searchable: false,
+    contents: [],
+  });
+  const actor = { x: 0, y: 0, facingAngle: 0, actorId: 'player' };
+  const bandage = {
+    itemId: 'bandage_roll',
+    category: 'medical' as const,
+    name: { 'pt-BR': 'Atadura', en: 'Bandage' },
+    description: { 'pt-BR': 'Gaze.', en: 'Gauze.' },
+    quantity: 1,
+    unitWeightKg: 0.12,
+    stackable: true,
+    maxStack: 5,
+  };
+
+  assert.equal(
+    system.depositItem('crate_deposit', bandage, 1, actor).reason,
+    'container_closed'
+  );
+  assert.equal(system.performAction(actor, 'crate_deposit', 'open').ok, true);
+  assert.equal(
+    system.depositItem('crate_deposit', bandage, 1, { ...actor, x: 100 }).reason,
+    'out_of_range'
+  );
+
+  assert.equal(
+    system.depositItem('crate_deposit', bandage, 2, actor).depositedQuantity,
+    2
+  );
+  assert.equal(
+    system.depositItem('crate_deposit', bandage, 1, actor).depositedQuantity,
+    1
+  );
+  const contents = system.get('crate_deposit')!.state.contents;
+  assert.equal(contents.length, 1);
+  assert.equal(contents[0].quantity, 3);
+  assert.equal(contents[0].discovered, true);
+
+  const canteen = {
+    itemId: 'metal_canteen',
+    category: 'water' as const,
+    name: { 'pt-BR': 'Cantil', en: 'Canteen' },
+    description: { 'pt-BR': 'Água.', en: 'Water.' },
+    quantity: 1,
+    unitWeightKg: 0.45,
+    stackable: false,
+  };
+  system.depositItem('crate_deposit', canteen, 1, actor);
+  assert.equal(system.get('crate_deposit')!.state.contents.length, 2);
+});
+
 test('validateInteractionsCatalog reports file and field on invalid search configuration', async () => {
   const raw = JSON.parse(await fsTextFetcher('data/interactions.json'));
 

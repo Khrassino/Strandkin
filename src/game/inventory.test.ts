@@ -464,6 +464,65 @@ test('real crash-site container transfers into the world inventory and survives 
   }
 });
 
+test('deposit request moves a backpack stack back into the source container', async () => {
+  const registry = await loadAndValidateContent(fsTextFetcher, fsBinaryFetcher);
+  const profile = createDefaultCharacterProfile(registry);
+  const zona1 = registry.zones.zones.find((z) => z.id === 'zona1')!;
+  const runSave = createInitialRunSave(
+    profile,
+    'normal',
+    { death: 'last_save', itemsOnDeath: 'keep', saving: 'free' },
+    zona1
+  );
+  const bus = new GameEventBus();
+  const bridge = createWorldSystemsBridge(bus, runSave, registry);
+  try {
+    const system = bridge.getInteractionSystem();
+    const canteenDef = registry.interactions.items.metal_canteen;
+    system.register({
+      id: 'deposit_test_container',
+      type: 'container',
+      x: runSave.world.x,
+      y: runSave.world.y,
+      interactionRangePx: 500,
+      label: { 'pt-BR': 'Caixa de teste', en: 'Test crate' },
+      description: { 'pt-BR': 'Caixa.', en: 'Crate.' },
+      requiresOpenToSearch: true,
+      initialOpen: true,
+      searchable: false,
+      contents: [
+        createItemInstanceFromCatalog(
+          canteenDef,
+          1,
+          'deposit_test_canteen',
+          { discovered: true }
+        ),
+      ],
+    });
+
+    bus.emit('interaction:actionRequested', {
+      objectId: 'deposit_test_container',
+      action: 'collect',
+      itemInstanceId: 'deposit_test_canteen',
+    });
+    assert.equal(bridge.getInventory().getSnapshot().usedSlots, 1);
+
+    bus.emit('interaction:depositRequested', {
+      objectId: 'deposit_test_container',
+      instanceId: 'deposit_test_canteen',
+      quantity: 1,
+    });
+    assert.equal(bridge.getInventory().getSnapshot().usedSlots, 0);
+    const contents = system.get('deposit_test_container')!.state.contents;
+    assert.equal(contents.length, 1);
+    assert.equal(contents[0].itemId, 'metal_canteen');
+    assert.equal(contents[0].quantity, 1);
+    assert.equal(contents[0].discovered, true);
+  } finally {
+    bridge.dispose();
+  }
+});
+
 test('real pickup is refused when the inventory is full and collected after a slot opens', async () => {
   const registry = await loadAndValidateContent(fsTextFetcher, fsBinaryFetcher);
   const profile = createDefaultCharacterProfile(registry);
