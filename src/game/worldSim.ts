@@ -832,7 +832,8 @@ export function createWorldSystemsBridge(
       const requested = Number.isFinite(quantity)
         ? Math.floor(quantity)
         : record.quantity;
-      const amount = Math.max(1, Math.min(record.quantity, requested));
+      if (requested < 1) return;
+      const amount = Math.min(record.quantity, requested);
       const outcome = interactionSystem.depositItem(
         objectId,
         { ...record, quantity: amount, preferredInstanceId: instanceId },
