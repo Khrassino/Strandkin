@@ -1076,3 +1076,54 @@ test('validateInteractionsCatalog reports file and field on invalid search confi
       err.field === 'objectTemplates.mochila.searchProfile.perItemMultiplier'
   );
 });
+
+test('depositItem never exceeds maxStack and splits remaining units into valid stacks', () => {
+  const system = new InteractionSystem();
+  system.register({
+    id: 'crate_stack_limit',
+    type: 'container',
+    x: 0,
+    y: 0,
+    interactionRangePx: 60,
+    label: { 'pt-BR': 'Caixa', en: 'Crate' },
+    description: { 'pt-BR': 'Uma caixa.', en: 'A crate.' },
+    requiresOpenToSearch: false,
+    searchable: false,
+    contents: [{
+      instanceId: 'existing_bandage',
+      itemId: 'bandage_roll',
+      category: 'medical',
+      name: { 'pt-BR': 'Atadura', en: 'Bandage' },
+      description: { 'pt-BR': 'Gaze.', en: 'Gauze.' },
+      quantity: 4,
+      unitWeightKg: 0.12,
+      stackable: true,
+      discovered: true,
+      revealTimeSec: 0,
+    }],
+  });
+  const bandage = {
+    itemId: 'bandage_roll',
+    category: 'medical' as const,
+    name: { 'pt-BR': 'Atadura', en: 'Bandage' },
+    description: { 'pt-BR': 'Gaze.', en: 'Gauze.' },
+    quantity: 8,
+    unitWeightKg: 0.12,
+    stackable: true,
+    maxStack: 5,
+  };
+
+  const outcome = system.depositItem(
+    'crate_stack_limit',
+    bandage,
+    8,
+    { x: 0, y: 0, facingAngle: 0, actorId: 'player' }
+  );
+
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.depositedQuantity, 8);
+  const stacks = system.get('crate_stack_limit')!.state.contents;
+  assert.deepEqual(stacks.map((entry) => entry.quantity), [5, 5, 2]);
+  assert.ok(stacks.every((entry) => entry.quantity <= 5));
+});
+
