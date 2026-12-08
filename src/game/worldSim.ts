@@ -824,6 +824,35 @@ export function createWorldSystemsBridge(
     applyOutcomeSideEffects(outcome);
   });
 
+  const unsubDepositRequested = bus.on(
+    'interaction:depositRequested',
+    ({ objectId, instanceId, quantity }) => {
+      const record = inventory.getItem(instanceId);
+      if (!record) return;
+      const requested = Number.isFinite(quantity)
+        ? Math.floor(quantity)
+        : record.quantity;
+      if (requested < 1) return;
+      const amount = Math.min(record.quantity, requested);
+      const outcome = interactionSystem.depositItem(
+        objectId,
+        { ...record, quantity: amount, preferredInstanceId: instanceId },
+        amount,
+        buildActorContext()
+      );
+      if (!outcome.ok) return;
+
+      inventory.remove(instanceId, amount);
+      currentRunSave = {
+        ...currentRunSave,
+        interactions: interactionSystem.exportSaveState(),
+        inventory: inventory.exportSaveState(),
+      };
+      bus.emit('inventory:stateUpdated', inventory.getSnapshot());
+      emitInteractionSnapshot(true);
+    }
+  );
+
   const unsubSeason = bus.on('world:seasonChanged', ({ season }) => {
     currentRunSave = {
       ...currentRunSave,
@@ -906,6 +935,7 @@ export function createWorldSystemsBridge(
       unsubInput();
       unsubActionRequested();
       unsubPrimaryRequested();
+      unsubDepositRequested();
       unsubSeason();
       unsubCarryLoad();
       unsubConditioning();

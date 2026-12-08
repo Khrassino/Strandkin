@@ -6,7 +6,7 @@
     "facingTiebreakEpsilonPx": 14,
     "search": {
       "baseInspectSec": 1.1,
-      "defaultItemRevealSec": 1.0,
+      "defaultItemRevealSec": 1,
       "emptyContainerSearchSec": 1.6,
       "minSearchSec": 1.2,
       "pauseOnOutOfRange": true,
@@ -26,7 +26,9 @@
       },
       "weightKg": 0.55,
       "stackable": true,
-      "searchRevealSec": 0.95
+      "searchRevealSec": 0.95,
+      "gridWidth": 1,
+      "gridHeight": 2
     },
     "metal_canteen": {
       "category": "water",
@@ -40,7 +42,9 @@
       },
       "weightKg": 0.45,
       "stackable": false,
-      "searchRevealSec": 1.15
+      "searchRevealSec": 1.15,
+      "gridWidth": 1,
+      "gridHeight": 2
     },
     "protein_ration": {
       "category": "food",
@@ -54,7 +58,9 @@
       },
       "weightKg": 0.28,
       "stackable": true,
-      "searchRevealSec": 0.9
+      "searchRevealSec": 0.9,
+      "gridWidth": 2,
+      "gridHeight": 1
     },
     "canned_beans": {
       "category": "food",
@@ -68,7 +74,9 @@
       },
       "weightKg": 0.42,
       "stackable": true,
-      "searchRevealSec": 1.25
+      "searchRevealSec": 1.25,
+      "gridWidth": 1,
+      "gridHeight": 1
     },
     "bandage_roll": {
       "category": "medical",
@@ -82,7 +90,9 @@
       },
       "weightKg": 0.12,
       "stackable": true,
-      "searchRevealSec": 0.75
+      "searchRevealSec": 0.75,
+      "gridWidth": 1,
+      "gridHeight": 1
     },
     "first_aid_pouch": {
       "category": "medical",
@@ -96,7 +106,9 @@
       },
       "weightKg": 0.6,
       "stackable": false,
-      "searchRevealSec": 1.4
+      "searchRevealSec": 1.4,
+      "gridWidth": 2,
+      "gridHeight": 2
     },
     "thermal_blanket": {
       "category": "material",
@@ -110,7 +122,9 @@
       },
       "weightKg": 0.08,
       "stackable": true,
-      "searchRevealSec": 0.8
+      "searchRevealSec": 0.8,
+      "gridWidth": 2,
+      "gridHeight": 1
     },
     "pocket_flashlight": {
       "category": "light",
@@ -124,7 +138,9 @@
       },
       "weightKg": 0.22,
       "stackable": false,
-      "searchRevealSec": 1.15
+      "searchRevealSec": 1.15,
+      "gridWidth": 1,
+      "gridHeight": 2
     },
     "waterproof_matches": {
       "category": "fuel",
@@ -138,7 +154,9 @@
       },
       "weightKg": 0.07,
       "stackable": true,
-      "searchRevealSec": 0.85
+      "searchRevealSec": 0.85,
+      "gridWidth": 1,
+      "gridHeight": 1
     },
     "folding_knife": {
       "category": "tool",
@@ -152,7 +170,9 @@
       },
       "weightKg": 0.18,
       "stackable": false,
-      "searchRevealSec": 1.2
+      "searchRevealSec": 1.2,
+      "gridWidth": 1,
+      "gridHeight": 1
     },
     "field_compass": {
       "category": "tool",
@@ -166,7 +186,9 @@
       },
       "weightKg": 0.11,
       "stackable": false,
-      "searchRevealSec": 1.05
+      "searchRevealSec": 1.05,
+      "gridWidth": 1,
+      "gridHeight": 1
     },
     "frayed_rope": {
       "category": "material",
@@ -180,7 +202,9 @@
       },
       "weightKg": 0.35,
       "stackable": true,
-      "searchRevealSec": 1.35
+      "searchRevealSec": 1.35,
+      "gridWidth": 1,
+      "gridHeight": 2
     },
     "rusted_utensils": {
       "category": "tool",
@@ -194,7 +218,9 @@
       },
       "weightKg": 0.3,
       "stackable": false,
-      "searchRevealSec": 1.3
+      "searchRevealSec": 1.3,
+      "gridWidth": 1,
+      "gridHeight": 2
     },
     "illegible_notebook": {
       "category": "document",
@@ -208,7 +234,9 @@
       },
       "weightKg": 0.24,
       "stackable": false,
-      "searchRevealSec": 1.1
+      "searchRevealSec": 1.1,
+      "gridWidth": 1,
+      "gridHeight": 2
     },
     "old_map": {
       "category": "document",
@@ -222,43 +250,165 @@
       },
       "weightKg": 0.09,
       "stackable": false,
-      "searchRevealSec": 0.95
+      "searchRevealSec": 0.95,
+      "gridWidth": 2,
+      "gridHeight": 1
     }
   },
   "lootTables": {
     "bagagem_aviao": [
-      { "itemId": "water_bottle", "minQty": 1, "maxQty": 2, "chance": 0.75 },
-      { "itemId": "protein_ration", "minQty": 1, "maxQty": 2, "chance": 0.65 },
-      { "itemId": "bandage_roll", "minQty": 1, "maxQty": 2, "chance": 0.55 },
-      { "itemId": "thermal_blanket", "minQty": 1, "maxQty": 1, "chance": 0.45 },
-      { "itemId": "waterproof_matches", "minQty": 1, "maxQty": 1, "chance": 0.4 },
-      { "itemId": "pocket_flashlight", "minQty": 1, "maxQty": 1, "chance": 0.35 }
+      {
+        "itemId": "water_bottle",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 0.75
+      },
+      {
+        "itemId": "protein_ration",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 0.65
+      },
+      {
+        "itemId": "bandage_roll",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 0.55
+      },
+      {
+        "itemId": "thermal_blanket",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.45
+      },
+      {
+        "itemId": "waterproof_matches",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.4
+      },
+      {
+        "itemId": "pocket_flashlight",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.35
+      }
     ],
     "destrocos_fuselagem": [
-      { "itemId": "first_aid_pouch", "minQty": 1, "maxQty": 1, "chance": 0.85 },
-      { "itemId": "protein_ration", "minQty": 1, "maxQty": 2, "chance": 0.8 },
-      { "itemId": "water_bottle", "minQty": 1, "maxQty": 2, "chance": 0.75 },
-      { "itemId": "thermal_blanket", "minQty": 1, "maxQty": 2, "chance": 0.65 },
-      { "itemId": "pocket_flashlight", "minQty": 1, "maxQty": 1, "chance": 0.55 },
-      { "itemId": "old_map", "minQty": 1, "maxQty": 1, "chance": 0.5 }
+      {
+        "itemId": "first_aid_pouch",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.85
+      },
+      {
+        "itemId": "protein_ration",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 0.8
+      },
+      {
+        "itemId": "water_bottle",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 0.75
+      },
+      {
+        "itemId": "thermal_blanket",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 0.65
+      },
+      {
+        "itemId": "pocket_flashlight",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.55
+      },
+      {
+        "itemId": "old_map",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.5
+      }
     ],
     "destrocos_asa": [
-      { "itemId": "folding_knife", "minQty": 1, "maxQty": 1, "chance": 0.7 },
-      { "itemId": "frayed_rope", "minQty": 1, "maxQty": 1, "chance": 0.65 },
-      { "itemId": "waterproof_matches", "minQty": 1, "maxQty": 1, "chance": 0.55 },
-      { "itemId": "bandage_roll", "minQty": 1, "maxQty": 2, "chance": 0.5 }
+      {
+        "itemId": "folding_knife",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.7
+      },
+      {
+        "itemId": "frayed_rope",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.65
+      },
+      {
+        "itemId": "waterproof_matches",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.55
+      },
+      {
+        "itemId": "bandage_roll",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 0.5
+      }
     ],
     "acampamento_pobre": [
-      { "itemId": "rusted_utensils", "minQty": 1, "maxQty": 1, "chance": 1.0 },
-      { "itemId": "illegible_notebook", "minQty": 1, "maxQty": 1, "chance": 1.0 },
-      { "itemId": "old_map", "minQty": 1, "maxQty": 1, "chance": 0.9 },
-      { "itemId": "frayed_rope", "minQty": 1, "maxQty": 1, "chance": 0.5 }
+      {
+        "itemId": "rusted_utensils",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 1
+      },
+      {
+        "itemId": "illegible_notebook",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 1
+      },
+      {
+        "itemId": "old_map",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.9
+      },
+      {
+        "itemId": "frayed_rope",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.5
+      }
     ],
     "test_crate": [
-      { "itemId": "canned_beans", "minQty": 1, "maxQty": 2, "chance": 1.0 },
-      { "itemId": "water_bottle", "minQty": 1, "maxQty": 1, "chance": 1.0 },
-      { "itemId": "folding_knife", "minQty": 1, "maxQty": 1, "chance": 1.0 },
-      { "itemId": "bandage_roll", "minQty": 1, "maxQty": 2, "chance": 0.8 }
+      {
+        "itemId": "canned_beans",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 1
+      },
+      {
+        "itemId": "water_bottle",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 1
+      },
+      {
+        "itemId": "folding_knife",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 1
+      },
+      {
+        "itemId": "bandage_roll",
+        "minQty": 1,
+        "maxQty": 2,
+        "chance": 0.8
+      }
     ],
     "vazio": []
   },
@@ -312,7 +462,7 @@
       "searchProfile": {
         "searchable": true,
         "baseDurationSec": 1.2,
-        "perItemMultiplier": 1.0,
+        "perItemMultiplier": 1,
         "emptySearchSec": 1.8,
         "requiresOpen": true
       }
@@ -392,7 +542,7 @@
       "defaultLootTableId": "test_crate",
       "searchProfile": {
         "searchable": true,
-        "baseDurationSec": 1.0,
+        "baseDurationSec": 1,
         "perItemMultiplier": 0.9,
         "emptySearchSec": 1.5,
         "requiresOpen": true
@@ -421,7 +571,7 @@
         "searchable": true,
         "baseDurationSec": 2.4,
         "perItemMultiplier": 1.35,
-        "emptySearchSec": 3.0,
+        "emptySearchSec": 3,
         "requiresOpen": false
       }
     },
@@ -446,7 +596,7 @@
       "defaultLootTableId": "destrocos_asa",
       "searchProfile": {
         "searchable": true,
-        "baseDurationSec": 2.0,
+        "baseDurationSec": 2,
         "perItemMultiplier": 1.25,
         "emptySearchSec": 2.4,
         "requiresOpen": false

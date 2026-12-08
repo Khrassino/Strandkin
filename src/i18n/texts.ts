@@ -341,6 +341,49 @@ export interface LocaleTexts {
       totalWeightLabel: string;
       refusedSlots: string;
       refusedWeight: string;
+      openButton: string;
+      closeButton: string;
+      closeAria: string;
+      keyboardHint: string;
+      containerTitle: string;
+      containerEmpty: string;
+      containerHint: string;
+      containerClosed: string;
+      containerSearchHint: string;
+      contentsLabel: string;
+      equipmentTitle: string;
+      equipmentDemoTag: string;
+      equipmentHint: string;
+      equipmentSlots: {
+        head: string;
+        torso: string;
+        hands: string;
+        legs: string;
+        feet: string;
+        backpack: string;
+        accessory: string;
+      };
+      slotEmpty: string;
+      stashHeading: string;
+      equip: string;
+      unequip: string;
+      equippedLabel: string;
+      incompatibleSlot: string;
+      detailsTitle: string;
+      dimensionsLabel: string;
+      quantityLabel: string;
+      categoryLabel: string;
+      rotate: string;
+      cancel: string;
+      collect: string;
+      store: string;
+      selectedLabel: string;
+      moveHint: string;
+      dragHint: string;
+      placementInvalid: string;
+      transferUnavailable: string;
+      unplacedWarning: string;
+      gridHint: string;
     };
   };
   dataError: {
@@ -799,6 +842,49 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         totalWeightLabel: 'total',
         refusedSlots: 'Sem espaço na mochila.',
         refusedWeight: 'Peso demais para carregar.',
+        openButton: 'Mochila (I)',
+        closeButton: 'Fechar',
+        closeAria: 'Fechar inventário',
+        keyboardHint: 'R girar · Esc cancelar / fechar',
+        containerTitle: 'Recipiente',
+        containerEmpty: 'Nada encontrado.',
+        containerHint: 'Aproxime-se de um recipiente para ver seu conteúdo.',
+        containerClosed: 'Recipiente fechado. Abra para acessar o conteúdo.',
+        containerSearchHint: 'Vasculhe o recipiente para revelar os itens.',
+        contentsLabel: 'Itens',
+        equipmentTitle: 'Equipamento',
+        equipmentDemoTag: 'demo',
+        equipmentHint: 'Selecione uma peça e um slot compatível.',
+        equipmentSlots: {
+          head: 'Cabeça',
+          torso: 'Torso',
+          hands: 'Mãos',
+          legs: 'Pernas',
+          feet: 'Pés',
+          backpack: 'Mochila',
+          accessory: 'Acessório',
+        },
+        slotEmpty: 'Vazio',
+        stashHeading: 'Peças',
+        equip: 'Equipar',
+        unequip: 'Desequipar',
+        equippedLabel: 'Equipado',
+        incompatibleSlot: 'Esta peça não encaixa nesse slot.',
+        detailsTitle: 'Detalhes',
+        dimensionsLabel: 'Dimensões',
+        quantityLabel: 'Qtd',
+        categoryLabel: 'Categoria',
+        rotate: 'Girar (R)',
+        cancel: 'Cancelar (Esc)',
+        collect: 'Coletar',
+        store: 'Guardar',
+        selectedLabel: 'Selecionado',
+        moveHint: 'Clique em uma célula válida para mover.',
+        dragHint: 'Arraste para mover entre a mochila e o recipiente.',
+        placementInvalid: 'O item não cabe nessa posição.',
+        transferUnavailable: 'Nenhum recipiente aberto para transferir.',
+        unplacedWarning: '{n} item(ns) sem espaço na grade.',
+        gridHint: 'Grade 6 × 5 · clique ou arraste',
       },
     },
     dataError: {
@@ -1255,6 +1341,49 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         totalWeightLabel: 'total',
         refusedSlots: 'No room left in the pack.',
         refusedWeight: 'Too heavy to carry.',
+        openButton: 'Pack (I)',
+        closeButton: 'Close',
+        closeAria: 'Close inventory',
+        keyboardHint: 'R rotate · Esc cancel / close',
+        containerTitle: 'Container',
+        containerEmpty: 'Nothing found.',
+        containerHint: 'Approach a container to inspect its contents.',
+        containerClosed: 'Container closed. Open it to reach the contents.',
+        containerSearchHint: 'Search the container to reveal its items.',
+        contentsLabel: 'Items',
+        equipmentTitle: 'Equipment',
+        equipmentDemoTag: 'demo',
+        equipmentHint: 'Select a piece, then a compatible slot.',
+        equipmentSlots: {
+          head: 'Head',
+          torso: 'Torso',
+          hands: 'Hands',
+          legs: 'Legs',
+          feet: 'Feet',
+          backpack: 'Backpack',
+          accessory: 'Accessory',
+        },
+        slotEmpty: 'Empty',
+        stashHeading: 'Pieces',
+        equip: 'Equip',
+        unequip: 'Unequip',
+        equippedLabel: 'Equipped',
+        incompatibleSlot: 'This item does not fit this slot.',
+        detailsTitle: 'Details',
+        dimensionsLabel: 'Dimensions',
+        quantityLabel: 'Qty',
+        categoryLabel: 'Category',
+        rotate: 'Rotate (R)',
+        cancel: 'Cancel (Esc)',
+        collect: 'Collect',
+        store: 'Store',
+        selectedLabel: 'Selected',
+        moveHint: 'Click a valid cell to move.',
+        dragHint: 'Drag to move between the pack and the container.',
+        placementInvalid: 'The item does not fit in that position.',
+        transferUnavailable: 'No open container to transfer to.',
+        unplacedWarning: '{n} item(s) have no grid space.',
+        gridHint: '6 × 5 grid · click or drag',
       },
     },
     dataError: {

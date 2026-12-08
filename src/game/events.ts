@@ -141,6 +141,11 @@ export interface GameEventMap {
     itemInstanceId?: string;
   };
   'interaction:primaryRequested': Record<string, never>;
+  'interaction:depositRequested': {
+    objectId: string;
+    instanceId: string;
+    quantity: number;
+  };
   'interaction:actionExecuted': InteractionOutcome;
   'interaction:itemTransferred': InventoryTransferPayload;
   'interaction:worldObjectsChanged': {
