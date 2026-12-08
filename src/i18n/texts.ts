@@ -1368,6 +1368,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         equip: 'Equip',
         unequip: 'Unequip',
         equippedLabel: 'Equipped',
+        incompatibleSlot: 'This item does not fit this slot.',
         detailsTitle: 'Details',
         dimensionsLabel: 'Dimensions',
         quantityLabel: 'Qty',
