@@ -372,3 +372,98 @@ export function listValidOrigins(
   }
   return origins;
 }
+
+/**
+ * Packs existing placements toward the top-left of a single compartment board
+ * while preserving relative top-to-bottom, left-to-right reading order.
+ */
+export function compactBoard(
+  board: GridBoard,
+  items: readonly GridItemShape[]
+): GridBoard {
+  const normalized = items.map(normalizeShape);
+  const byUid = new Map(normalized.map((item) => [item.uid, item]));
+  const existing = [...board.placements]
+    .filter((placement) => byUid.has(placement.uid))
+    .sort((a, b) => {
+      if (a.y !== b.y) return a.y - b.y;
+      if (a.x !== b.x) return a.x - b.x;
+      return a.uid.localeCompare(b.uid);
+    });
+
+  const orderedUids = new Set(existing.map((entry) => entry.uid));
+  for (const item of normalized) {
+    if (!orderedUids.has(item.uid)) {
+      existing.push({ uid: item.uid, x: 0, y: 0, rotated: false });
+    }
+  }
+
+  const placements: GridPlacement[] = [];
+  for (const entry of existing) {
+    const item = byUid.get(entry.uid);
+    if (!item) continue;
+    const probe: GridBoard = { cols: board.cols, rows: board.rows, placements };
+    const preferredFit = findFirstFit(probe, normalized, item.uid, entry.rotated);
+    const alternateFit =
+      !preferredFit && item.width !== item.height
+        ? findFirstFit(probe, normalized, item.uid, !entry.rotated)
+        : null;
+    const fit = preferredFit ?? alternateFit;
+    if (fit) {
+      placements.push({ uid: item.uid, ...fit });
+    }
+  }
+
+  if (placements.length < normalized.length) {
+    return autoPlaceAll(normalized, board.cols, board.rows).board;
+  }
+
+  return {
+    cols: board.cols,
+    rows: board.rows,
+    placements,
+  };
+}
+
+/**
+ * Sorts items deterministically inside a single compartment and packs them
+ * toward the top-left without overlaps or dropped items.
+ */
+export function sortAndPackBoard<T extends GridItemShape>(
+  board: GridBoard,
+  items: readonly T[],
+  compareFn: (a: T, b: T) => number
+): GridBoard {
+  const sorted = [...items].sort((a, b) => {
+    const cmp = compareFn(a, b);
+    if (cmp !== 0) return cmp;
+    const areaA = clampInt(a.width, 1) * clampInt(a.height, 1);
+    const areaB = clampInt(b.width, 1) * clampInt(b.height, 1);
+    if (areaA !== areaB) return areaB - areaA;
+    return a.uid.localeCompare(b.uid);
+  });
+
+  const normalized = sorted.map(normalizeShape);
+  const placements: GridPlacement[] = [];
+  for (const item of normalized) {
+    const probe: GridBoard = { cols: board.cols, rows: board.rows, placements };
+    const fit =
+      findFirstFit(probe, normalized, item.uid, false) ??
+      (item.width !== item.height
+        ? findFirstFit(probe, normalized, item.uid, true)
+        : null);
+    if (fit) {
+      placements.push({ uid: item.uid, ...fit });
+    }
+  }
+
+  if (placements.length < normalized.length) {
+    return autoPlaceAll(normalized, board.cols, board.rows).board;
+  }
+
+  return {
+    cols: board.cols,
+    rows: board.rows,
+    placements,
+  };
+}

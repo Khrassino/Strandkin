@@ -15,6 +15,7 @@ import {
   type InventoryRefusalReason,
 } from '../game/inventory';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
+import type { InventoryLayoutId } from '../game/settings';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 import { mountPhaserWorld, WorldControllerHandle } from '../world/PhaserWorldController';
 import { FatiguePostProcessOverlay } from './FatiguePostProcessOverlay';
@@ -35,6 +36,7 @@ interface WorldViewportProps {
   initialSlotIndex: number | null;
   saveSlots: SaveSlotRecord[];
   showControlHints: boolean;
+  inventoryLayout: InventoryLayoutId;
   bus: GameEventBus;
 }
 
@@ -46,6 +48,7 @@ export function WorldViewport({
   initialSlotIndex,
   saveSlots,
   showControlHints,
+  inventoryLayout,
   bus,
 }: WorldViewportProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -81,6 +84,7 @@ export function WorldViewport({
     initialRunSave.world.season ?? initialZone?.defaultSeason ?? 'summer'
   );
   const [paused, setPaused] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [debugVisible, setDebugVisible] = useState(false);
   const [savedFeedbackSlot, setSavedFeedbackSlot] = useState<number | null>(null);
   const [interactionSnapshot, setInteractionSnapshot] = useState<InteractionHudSnapshot>(
@@ -177,6 +181,10 @@ export function WorldViewport({
   }, [bus, paused]);
 
   useEffect(() => {
+    controllerRef.current?.setInventoryOpen(inventoryOpen);
+  }, [inventoryOpen]);
+
+  useEffect(() => {
     if (savedFeedbackSlot === null) return;
     const timer = window.setTimeout(() => setSavedFeedbackSlot(null), 2200);
     return () => window.clearTimeout(timer);
@@ -246,12 +254,14 @@ export function WorldViewport({
         paused={paused}
         savedFeedbackSlot={savedFeedbackSlot}
         showControlHints={showControlHints}
+        inventoryLayout={inventoryLayout}
         debugVisible={debugVisible}
         interactionSnapshot={interactionSnapshot}
         interactionFeedback={interactionFeedback}
         inventorySnapshot={inventorySnapshot}
         inventoryRefusal={inventoryRefusal}
         bus={bus}
+        onInventoryOpenChange={setInventoryOpen}
         onTogglePause={() => setPaused((prev) => !prev)}
       />
     </div>

@@ -833,7 +833,6 @@ export function drawInteractivePickupItem(
   drawShadowEllipse(ctx, 2, 3, 14, 11, 0.34);
 
   if (visualKind === 'metal_canteen') {
-    // Brushed aluminum field canteen with dark cap & olive web strap
     ctx.fillStyle = '#3F4A37';
     ctx.strokeStyle = '#171B14';
     ctx.lineWidth = 1.4;
@@ -850,8 +849,19 @@ export function drawInteractivePickupItem(
 
     ctx.fillStyle = '#2B3036';
     ctx.fillRect(-3.5, -14, 7, 5);
+  } else if (visualKind === 'water_bottle') {
+    ctx.fillStyle = 'rgba(136, 168, 184, 0.72)';
+    ctx.strokeStyle = '#23323B';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-6, -12, 12, 23, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#4B748B';
+    ctx.fillRect(-5, -1, 10, 10);
+    ctx.fillStyle = '#E0E5E8';
+    ctx.fillRect(-3, -15, 6, 4);
   } else if (visualKind === 'first_aid_pouch') {
-    // Weathered emergency pouch with faded cross emblem
     ctx.fillStyle = '#7E352B';
     ctx.strokeStyle = '#1E110E';
     ctx.lineWidth = 1.6;
@@ -863,8 +873,84 @@ export function drawInteractivePickupItem(
     ctx.fillStyle = '#E5DFD3';
     ctx.fillRect(-2, -6, 4, 12);
     ctx.fillRect(-6, -2, 12, 4);
-  } else {
-    // Field compass (baseplate + dial + lanyard)
+  } else if (visualKind === 'bandage_roll') {
+    ctx.fillStyle = '#DDD7CA';
+    ctx.strokeStyle = '#3D3930';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#A8A295';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#DDD7CA';
+    ctx.fillRect(4, 2, 8, 4);
+  } else if (visualKind === 'protein_ration' || visualKind === 'canned_beans') {
+    if (visualKind === 'canned_beans') {
+      ctx.fillStyle = '#8F969C';
+      ctx.strokeStyle = '#22262A';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#7A4632';
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#6B5C45';
+      ctx.strokeStyle = '#241D14';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-11, -7, 22, 14, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#C9BFA5';
+      ctx.fillRect(-7, -3, 14, 6);
+    }
+  } else if (visualKind === 'pocket_flashlight') {
+    ctx.fillStyle = '#2B2F34';
+    ctx.strokeStyle = '#121417';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-12, -4, 19, 8, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#535961';
+    ctx.fillRect(6, -5.5, 6, 11);
+    ctx.strokeRect(6, -5.5, 6, 11);
+    ctx.fillStyle = '#D6C69C';
+    ctx.fillRect(11, -4, 1.5, 8);
+  } else if (visualKind === 'waterproof_matches') {
+    ctx.fillStyle = '#8B4A2D';
+    ctx.strokeStyle = '#24140D';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.roundRect(-9, -5, 18, 10, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#241D1A';
+    ctx.fillRect(-10, -5, 4, 10);
+  } else if (visualKind === 'folding_knife') {
+    ctx.fillStyle = '#3B3027';
+    ctx.strokeStyle = '#17120E';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-12, -3.5, 14, 7, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#AEB6BD';
+    ctx.beginPath();
+    ctx.moveTo(2, -2.5);
+    ctx.lineTo(14, -1);
+    ctx.lineTo(11, 2.5);
+    ctx.lineTo(2, 2.5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (visualKind === 'field_compass') {
     ctx.strokeStyle = '#2B2620';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -882,8 +968,110 @@ export function drawInteractivePickupItem(
     ctx.beginPath();
     ctx.arc(2, 0, 5.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#C85A46';
+    ctx.fillStyle = '#B86A54';
     ctx.fillRect(1.2, -4, 1.6, 4);
+  } else if (visualKind === 'frayed_rope') {
+    ctx.strokeStyle = '#8F7B58';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 9, 7, 0.25, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#6E5D40';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 5.5, 4, 0.25, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (visualKind === 'thermal_blanket') {
+    ctx.fillStyle = '#B7BFC4';
+    ctx.strokeStyle = '#363C40';
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(-11, -8, 22, 16);
+    ctx.strokeRect(-11, -8, 22, 16);
+    ctx.fillStyle = '#D6B36A';
+    ctx.fillRect(-11, -8, 5, 16);
+  } else if (visualKind === 'illegible_notebook' || visualKind === 'old_map') {
+    ctx.fillStyle = visualKind === 'old_map' ? '#C7BEA5' : '#4C4339';
+    ctx.strokeStyle = '#1E1A15';
+    ctx.lineWidth = 1.3;
+    ctx.fillRect(-10, -11, 20, 22);
+    ctx.strokeRect(-10, -11, 20, 22);
+    ctx.strokeStyle = 'rgba(72, 62, 48, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(-6, -5);
+    ctx.lineTo(6, -5);
+    ctx.moveTo(-6, 1);
+    ctx.lineTo(5, 1);
+    ctx.moveTo(-6, 6);
+    ctx.lineTo(3, 6);
+    ctx.stroke();
+  } else if (visualKind === 'field_backpack') {
+    ctx.fillStyle = '#4B563F';
+    ctx.strokeStyle = '#171A14';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-12, -14, 24, 28, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#3A4331';
+    ctx.beginPath();
+    ctx.roundRect(-10, -12, 20, 11, 4);
+    ctx.fill();
+    ctx.fillStyle = '#8E7D60';
+    ctx.fillRect(-6, -1, 3, 5);
+    ctx.fillRect(3, -1, 3, 5);
+  } else if (
+    visualKind === 'casual_jacket' ||
+    visualKind === 'warm_coat' ||
+    visualKind === 'cargo_pants' ||
+    visualKind === 'wool_hat' ||
+    visualKind === 'wool_scarf' ||
+    visualKind === 'work_gloves' ||
+    visualKind === 'trail_boots' ||
+    visualKind === 'field_glasses'
+  ) {
+    const garmentColors: Record<string, string> = {
+      casual_jacket: '#4F5A4B',
+      warm_coat: '#3C474B',
+      cargo_pants: '#585143',
+      wool_hat: '#595E54',
+      wool_scarf: '#6B5C4D',
+      work_gloves: '#6E543B',
+      trail_boots: '#4C3B2D',
+      field_glasses: '#8B9AA4',
+    };
+    ctx.fillStyle = garmentColors[visualKind] ?? '#555A5E';
+    ctx.strokeStyle = '#191B1E';
+    ctx.lineWidth = 1.4;
+    if (visualKind === 'field_glasses') {
+      ctx.strokeRect(-10, -4, 8, 7);
+      ctx.strokeRect(2, -4, 8, 7);
+      ctx.beginPath();
+      ctx.moveTo(-2, -1);
+      ctx.lineTo(2, -1);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(-12, -9, 24, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-8, -2);
+      ctx.lineTo(8, -2);
+      ctx.stroke();
+    }
+  } else {
+    // Rusted utensils / generic folded kit
+    ctx.fillStyle = '#73797F';
+    ctx.strokeStyle = '#1E2226';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-10, -8, 20, 16, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#4A4E54';
+    ctx.fillRect(-6, -4, 12, 8);
   }
 
   if (snowy) {

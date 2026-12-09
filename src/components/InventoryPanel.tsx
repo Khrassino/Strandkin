@@ -4,6 +4,7 @@ import type {
   InventoryRefusalReason,
 } from '../game/inventory';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
+import { ItemGlyph } from './inventory/itemVisuals';
 
 interface InventoryPanelProps {
   texts: LocaleTexts;
@@ -11,17 +12,6 @@ interface InventoryPanelProps {
   snapshot: InventoryHudSnapshot;
   refusal: InventoryRefusalReason | null;
 }
-
-const CATEGORY_GLYPH: Record<string, string> = {
-  water: '~',
-  food: 'F',
-  medical: '+',
-  tool: 'T',
-  light: 'L',
-  fuel: 'f',
-  material: 'M',
-  document: 'D',
-};
 
 export function InventoryPanel({
   texts,
@@ -50,22 +40,22 @@ export function InventoryPanel({
       data-current-weight={snapshot.currentWeightKg.toFixed(2)}
       data-max-weight={snapshot.maxWeightKg.toFixed(1)}
       aria-label={ti.title}
-      className="pointer-events-auto fixed right-4 top-1/2 z-20 max-h-[68vh] w-[280px] -translate-y-1/2 overflow-hidden border border-white/14 bg-[#090A0C]/88 text-xs text-[#E6E2D8] sm:right-5"
+      className="pointer-events-auto fixed right-4 top-1/2 z-20 max-h-[60vh] w-[264px] -translate-y-1/2 overflow-hidden border border-white/14 bg-[#090A0C]/88 text-xs text-[#E6E2D8] sm:right-5"
     >
-      <div className="flex items-baseline justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
-        <h3 className="font-display text-[13px] font-semibold uppercase tracking-[0.16em] text-[#F1EDE4]">
+      <div className="flex items-baseline justify-between gap-2 border-b border-white/10 px-3 py-2">
+        <h3 className="font-display text-[12px] font-semibold uppercase tracking-[0.16em] text-[#F1EDE4]">
           {ti.title}
         </h3>
         <span
           data-testid="inventory-slot-count"
-          className="font-mono-tabular text-[10px] uppercase tracking-[0.12em] text-[#C8BFA8] whitespace-nowrap"
+          className="font-mono-tabular text-[10px] uppercase tracking-[0.1em] text-[#C8BFA8] whitespace-nowrap"
         >
-          {ti.slotsLabel} {snapshot.usedSlots}/{snapshot.maxSlots}
+          {snapshot.usedSlots} {ti.slotsLabel}
         </span>
       </div>
 
-      <div className="px-3.5 pt-2.5">
-        <div className="flex items-center justify-between gap-2 font-mono-tabular text-[10px] uppercase tracking-[0.12em]">
+      <div className="px-3 pt-2">
+        <div className="flex items-center justify-between gap-2 font-mono-tabular text-[10px] uppercase tracking-[0.1em]">
           <span className="text-[#8E9196]">{ti.weightLabel}</span>
           <span
             data-testid="inventory-weight"
@@ -81,7 +71,7 @@ export function InventoryPanel({
           aria-valuemax={100}
           aria-valuenow={Math.round(weightRatio * 100)}
           aria-label={ti.weightLabel}
-          className="mt-1.5 h-1.5 w-full overflow-hidden bg-white/10"
+          className="mt-1 h-1.5 w-full overflow-hidden bg-white/10"
         >
           <div
             className={`h-full transition-[width] duration-150 ${
@@ -96,13 +86,13 @@ export function InventoryPanel({
         <div
           role="status"
           data-testid="inventory-refusal"
-          className="mx-3.5 mt-2 border border-[#C85A46]/45 bg-[#C85A46]/10 px-2 py-1.5 text-[10px] uppercase tracking-[0.12em] text-[#E8B5A9]"
+          className="mx-3 mt-2 border border-[#B09A7A]/55 bg-[#B09A7A]/14 px-2 py-1.5 text-[10px] uppercase tracking-[0.1em] text-[#E8DFC8]"
         >
           {refusalText}
         </div>
       )}
 
-      <div className="mt-2.5 border-t border-white/10 px-2.5 pb-2.5 pt-2">
+      <div className="mt-2 border-t border-white/10 px-2.5 pb-2.5 pt-2">
         {snapshot.items.length === 0 ? (
           <p
             data-testid="inventory-empty"
@@ -113,7 +103,7 @@ export function InventoryPanel({
         ) : (
           <ul
             data-testid="inventory-items"
-            className="max-h-[46vh] space-y-1.5 overflow-y-auto pr-0.5"
+            className="max-h-[40vh] space-y-1.5 overflow-y-auto pr-0.5"
           >
             {snapshot.items.map((item) => {
               const categoryLabel =
@@ -123,14 +113,18 @@ export function InventoryPanel({
                   key={item.instanceId}
                   data-testid={`inventory-item-${item.itemId}`}
                   data-instance-id={item.instanceId}
-                  className="flex items-start gap-2 border border-white/10 bg-[#0D0E10]/90 px-2.5 py-1.5"
+                  className="flex items-start gap-2 border border-white/10 bg-[#0D0E10]/90 px-2 py-1.5"
                 >
                   <span
                     aria-hidden="true"
                     title={categoryLabel}
-                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border border-white/16 bg-white/[0.04] font-mono-tabular text-[10px] text-[#C8BFA8]"
+                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center border border-white/14 bg-white/[0.04] text-[#C8BFA8]"
                   >
-                    {CATEGORY_GLYPH[item.category] ?? '?'}
+                    <ItemGlyph
+                      itemId={item.itemId}
+                      category={item.category}
+                      className="h-3.5 w-3.5"
+                    />
                   </span>
 
                   <div className="min-w-0 flex-1">
@@ -141,9 +135,7 @@ export function InventoryPanel({
                       </span>
                     </div>
                     <div className="font-mono-tabular text-[10px] text-[#7F8388]">
-                      {categoryLabel} · {item.unitWeightKg.toFixed(2)} kg/
-                      {ti.unitWeightLabel} · {item.totalWeightKg.toFixed(2)} kg{' '}
-                      {ti.totalWeightLabel}
+                      {categoryLabel} · {item.totalWeightKg.toFixed(2)} kg
                     </div>
                   </div>
                 </li>

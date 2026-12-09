@@ -1,9 +1,13 @@
-import type { DragEvent, MouseEvent } from 'react';
+import type {
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react';
 import { getLocalizedText } from '../../game/dataValidator';
 import type {
   InteractiveItemCategory,
   LocalizedText,
 } from '../../game/dataValidator';
+import type { ContainerGridSlotSnapshot } from '../../game/interaction';
 import {
   effectiveGridSize,
   type GridBoard,
@@ -13,6 +17,7 @@ import type { LocaleId } from '../../i18n/texts';
 import { ItemGlyph } from './itemVisuals';
 
 export interface GridBoardItem extends GridItemShape {
+  uid: string;
   itemId: string;
   category: InteractiveItemCategory;
   name: LocalizedText;
@@ -23,126 +28,170 @@ export interface GridHoverPreview {
   uid: string;
   x: number;
   y: number;
+  width: number;
+  height: number;
   rotated: boolean;
   valid: boolean;
 }
 
 interface GridBoardViewProps {
+  boardId: string;
   board: GridBoard;
   items: readonly GridBoardItem[];
+  maskedSlots?: readonly ContainerGridSlotSnapshot[];
   locale: LocaleId;
+  cellSizePx?: number;
   selectionUid?: string | null;
-  validOrigins?: ReadonlySet<string> | null;
+  draggingUid?: string | null;
   hover?: GridHoverPreview | null;
   ariaLabel: string;
   className?: string;
   onItemClick: (uid: string) => void;
-  onItemDragStart: (uid: string) => void;
-  onItemDragEnd: () => void;
-  onCellClick: (x: number, y: number) => void;
-  onCellDragOver: (x: number, y: number) => void;
-  onCellDrop: (x: number, y: number) => void;
-  onDragLeave: () => void;
-}
-
-function cellFromEvent(
-  event: DragEvent<HTMLDivElement> | MouseEvent<HTMLDivElement>,
-  board: GridBoard
-): { x: number; y: number } | null {
-  const rect = event.currentTarget.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return null;
-  const x = Math.floor(((event.clientX - rect.left) / rect.width) * board.cols);
-  const y = Math.floor(((event.clientY - rect.top) / rect.height) * board.rows);
-  if (x < 0 || y < 0 || x >= board.cols || y >= board.rows) return null;
-  return { x, y };
+  onItemPointerDown?: (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    uid: string
+  ) => void;
+  onItemHover?: (uid: string | null, clientX?: number, clientY?: number) => void;
+  onItemContextMenu?: (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    uid: string
+  ) => void;
+  onMaskedSlotClick?: (instanceId: string) => void;
+  onCellClick?: (x: number, y: number) => void;
 }
 
 export function GridBoardView({
+  boardId,
   board,
   items,
+  maskedSlots,
   locale,
+  cellSizePx = 34,
   selectionUid,
-  validOrigins,
+  draggingUid,
   hover,
   ariaLabel,
   className,
   onItemClick,
-  onItemDragStart,
-  onItemDragEnd,
+  onItemPointerDown,
+  onItemHover,
+  onItemContextMenu,
+  onMaskedSlotClick,
   onCellClick,
-  onCellDragOver,
-  onCellDrop,
-  onDragLeave,
 }: GridBoardViewProps) {
-  const itemByUid = new Map(items.map((item) => [item.uid, item]));
-  const hoverItem = hover ? itemByUid.get(hover.uid) : undefined;
-  const hoverSize = hoverItem
-    ? effectiveGridSize(hoverItem, hover?.rotated ?? false)
-    : null;
+  const boardWidthPx = board.cols * cellSizePx;
+  const boardHeightPx = board.rows * cellSizePx;
 
   return (
     <div
       role="grid"
       aria-label={ariaLabel}
       data-testid="grid-board"
+      data-board-id={boardId}
       data-cols={board.cols}
       data-rows={board.rows}
-      className={`relative select-none overflow-hidden border border-white/12 bg-[#0B0C0E] ${
+      data-cell-px={cellSizePx}
+      className={`relative shrink-0 select-none overflow-hidden border border-white/14 bg-[#0B0C0E] ${
         className ?? ''
       }`}
-      style={{ aspectRatio: `${board.cols} / ${board.rows}` }}
+      style={{
+        width: `${boardWidthPx}px`,
+        height: `${boardHeightPx}px`,
+      }}
       onClick={(event) => {
-        const cell = cellFromEvent(event, board);
-        if (cell) onCellClick(cell.x, cell.y);
-      }}
-      onDragOver={(event) => {
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-        const cell = cellFromEvent(event, board);
-        if (cell) onCellDragOver(cell.x, cell.y);
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        const cell = cellFromEvent(event, board);
-        if (cell) onCellDrop(cell.x, cell.y);
-      }}
-      onDragLeave={(event) => {
-        const related = event.relatedTarget;
-        if (related instanceof Node && event.currentTarget.contains(related)) {
-          return;
+        if (!onCellClick) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const x = Math.floor((event.clientX - rect.left) / cellSizePx);
+        const y = Math.floor((event.clientY - rect.top) / cellSizePx);
+        if (x >= 0 && y >= 0 && x < board.cols && y < board.rows) {
+          onCellClick(x, y);
         }
-        onDragLeave();
       }}
     >
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 grid"
         style={{
-          gridTemplateColumns: `repeat(${board.cols}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${board.rows}, minmax(0, 1fr))`,
+          gridTemplateColumns: `repeat(${board.cols}, ${cellSizePx}px)`,
+          gridTemplateRows: `repeat(${board.rows}, ${cellSizePx}px)`,
         }}
       >
         {Array.from({ length: board.cols * board.rows }, (_, index) => {
           const x = index % board.cols;
           const y = Math.floor(index / board.cols);
-          const isValidOrigin = validOrigins?.has(`${x},${y}`) ?? false;
           return (
             <div
               key={`cell-${x}-${y}`}
-              className={`border-r border-b border-white/[0.055] ${
-                isValidOrigin ? 'bg-[#8FB88A]/[0.065]' : ''
-              }`}
+              className="border-r border-b border-white/[0.06]"
             />
           );
         })}
       </div>
 
+      {/* Masked undiscovered container objects (rendered strictly without item metadata) */}
+      {maskedSlots?.map((slot) => {
+        if (slot.discovered) return null;
+        const wCells = slot.gridRotated ? slot.gridHeight : slot.gridWidth;
+        const hCells = slot.gridRotated ? slot.gridWidth : slot.gridHeight;
+        const leftPx = slot.gridX * cellSizePx;
+        const topPx = slot.gridY * cellSizePx;
+        const widthPx = wCells * cellSizePx;
+        const heightPx = hCells * cellSizePx;
+        const pct = Math.round(slot.progressRatio * 100);
+
+        return (
+          <div
+            key={slot.instanceId}
+            className="absolute p-[2px]"
+            style={{
+              left: `${leftPx}px`,
+              top: `${topPx}px`,
+              width: `${widthPx}px`,
+              height: `${heightPx}px`,
+            }}
+          >
+            <button
+              type="button"
+              data-testid={`container-masked-slot-${slot.instanceId}`}
+              data-focused={slot.isFocused ? 'true' : 'false'}
+              data-search-state={slot.searchState}
+              aria-label={`? (${pct}%)`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onMaskedSlotClick?.(slot.instanceId);
+              }}
+              className={`relative flex h-full w-full cursor-pointer flex-col items-center justify-center overflow-hidden border transition-colors duration-150 ${
+                slot.isFocused
+                  ? 'border-[#D6B36A]/85 bg-[#D6B36A]/14 text-[#F1EDE4]'
+                  : 'border-dashed border-white/18 bg-[#121418]/90 text-[#9A9E9F] hover:border-white/36 hover:text-[#E6E2D8]'
+              }`}
+            >
+              <span className="font-mono-tabular text-[12px] font-medium leading-none">
+                ?
+              </span>
+              {slot.progressRatio > 0 && (
+                <div className="absolute inset-x-1 bottom-1 h-[3px] overflow-hidden bg-white/12">
+                  <div
+                    className={`h-full transition-[width] duration-100 ${
+                      slot.isFocused ? 'bg-[#D6B36A]' : 'bg-[#C8BFA8]/70'
+                    }`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              )}
+            </button>
+          </div>
+        );
+      })}
+
+      {/* Visible items */}
       {items.map((item) => {
         const placement = board.placements.find((entry) => entry.uid === item.uid);
         if (!placement) return null;
         const size = effectiveGridSize(item, placement.rotated);
         const isSelected = selectionUid === item.uid;
-        const showName = item.width * item.height >= 3;
+        const isDragging = draggingUid === item.uid;
+        const showName = size.width >= 2 || (size.width === 1 && size.height >= 2);
         const label = `${getLocalizedText(item.name, locale)}${
           item.quantity > 1 ? ` ×${item.quantity}` : ''
         }`;
@@ -150,56 +199,65 @@ export function GridBoardView({
         return (
           <div
             key={item.uid}
-            className="absolute p-[2px]"
+            className="absolute p-[2px] transition-[left,top,width,height] duration-150"
             style={{
-              left: `${(placement.x / board.cols) * 100}%`,
-              top: `${(placement.y / board.rows) * 100}%`,
-              width: `${(size.width / board.cols) * 100}%`,
-              height: `${(size.height / board.rows) * 100}%`,
+              left: `${placement.x * cellSizePx}px`,
+              top: `${placement.y * cellSizePx}px`,
+              width: `${size.width * cellSizePx}px`,
+              height: `${size.height * cellSizePx}px`,
             }}
           >
             <button
               type="button"
-              draggable
               data-testid={`grid-item-${item.itemId}`}
               data-instance-id={item.uid}
               data-selected={isSelected ? 'true' : 'false'}
               aria-label={label}
               aria-pressed={isSelected}
-              title={label}
               onClick={(event) => {
                 event.stopPropagation();
                 onItemClick(item.uid);
               }}
-              onDragStart={(event) => {
-                event.dataTransfer.effectAllowed = 'move';
-                event.dataTransfer.setData(
-                  'application/x-strandkin-item',
-                  JSON.stringify({ scope: 'grid', uid: item.uid })
-                );
-                onItemDragStart(item.uid);
+              onPointerDown={(event) => {
+                onItemPointerDown?.(event, item.uid);
               }}
-              onDragEnd={onItemDragEnd}
-              className={`group relative flex h-full w-full cursor-grab flex-col items-center justify-center gap-0.5 border px-1 py-1 text-[#E6E2D8] transition-colors duration-100 active:cursor-grabbing ${
+              onPointerEnter={(event) => {
+                onItemHover?.(item.uid, event.clientX, event.clientY);
+              }}
+              onPointerMove={(event) => {
+                onItemHover?.(item.uid, event.clientX, event.clientY);
+              }}
+              onPointerLeave={() => {
+                onItemHover?.(null);
+              }}
+              onContextMenu={(event) => {
+                if (!onItemContextMenu) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onItemContextMenu(event, item.uid);
+              }}
+              className={`group relative flex h-full w-full cursor-grab flex-col items-center justify-center gap-0.5 overflow-hidden border px-1 py-0.5 text-[#E6E2D8] transition-[border-color,background-color,opacity,transform] duration-150 active:cursor-grabbing ${
+                isDragging ? 'opacity-35 scale-[0.98]' : 'opacity-100 scale-100'
+              } ${
                 isSelected
-                  ? 'border-[#8FB88A]/70 bg-[#8FB88A]/14 text-[#F4F1EA]'
-                  : 'border-white/16 bg-[#101114] hover:border-white/38 hover:bg-[#15161A]'
+                  ? 'border-[#8FB88A] bg-[#8FB88A]/18 text-[#F4F1EA]'
+                  : 'border-white/18 bg-[#121418] hover:border-white/40 hover:bg-[#17191E]'
               }`}
             >
               <ItemGlyph
                 itemId={item.itemId}
                 category={item.category}
                 className={`${
-                  item.width >= 2 || item.height >= 2 ? 'h-5 w-5' : 'h-4 w-4'
+                  size.width >= 2 && size.height >= 2 ? 'h-5 w-5' : 'h-4 w-4'
                 } shrink-0`}
               />
               {showName && (
-                <span className="line-clamp-2 w-full text-center text-[8px] leading-[1.05] text-[#C8BFA8]">
+                <span className="line-clamp-1 w-full text-center text-[8px] leading-none text-[#C8BFA8]">
                   {getLocalizedText(item.name, locale)}
                 </span>
               )}
               {item.quantity > 1 && (
-                <span className="absolute right-0.5 top-0.5 border border-white/16 bg-[#070809]/90 px-1 font-mono-tabular text-[8px] leading-[1.25] text-[#E6E2D8]">
+                <span className="absolute right-0.5 top-0.5 border border-white/18 bg-[#070809]/92 px-1 font-mono-tabular text-[8px] leading-[1.2] text-[#E6E2D8]">
                   {item.quantity}
                 </span>
               )}
@@ -216,19 +274,22 @@ export function GridBoardView({
         );
       })}
 
-      {hover && hoverSize && (
+      {/* Drag drop target highlight: green when valid, muted neutral slate/amber when invalid */}
+      {hover && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute border-2 ${
+          data-testid="grid-drop-preview"
+          data-valid={hover.valid ? 'true' : 'false'}
+          className={`pointer-events-none absolute border-2 transition-[left,top,width,height,border-color,background-color] duration-75 ${
             hover.valid
-              ? 'border-[#8FB88A] bg-[#8FB88A]/18'
-              : 'border-[#C85A46] bg-[#C85A46]/18'
+              ? 'border-[#8FB88A] bg-[#8FB88A]/22'
+              : 'border-[#B09A7A] bg-[#B09A7A]/18'
           }`}
           style={{
-            left: `${(hover.x / board.cols) * 100}%`,
-            top: `${(hover.y / board.rows) * 100}%`,
-            width: `${(hoverSize.width / board.cols) * 100}%`,
-            height: `${(hoverSize.height / board.rows) * 100}%`,
+            left: `${hover.x * cellSizePx}px`,
+            top: `${hover.y * cellSizePx}px`,
+            width: `${(hover.rotated ? hover.height : hover.width) * cellSizePx}px`,
+            height: `${(hover.rotated ? hover.width : hover.height) * cellSizePx}px`,
           }}
         />
       )}

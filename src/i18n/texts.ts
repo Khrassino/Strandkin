@@ -4,7 +4,10 @@ import {
   ItemsOnDeathRuleId,
   SavingRuleId,
 } from '../data/difficulties';
-import type { InteractiveItemCategory } from '../game/dataValidator';
+import type {
+  EquipmentSlotId,
+  InteractiveItemCategory,
+} from '../game/dataValidator';
 
 export type LocaleId = 'pt-BR' | 'en';
 
@@ -128,6 +131,8 @@ export interface LocaleTexts {
     atmosphereSection: string;
     language: string;
     languageOptions: Record<LocaleId, string>;
+    inventoryLayout: string;
+    inventoryLayoutOptions: Record<'classic' | 'docked', string>;
     filmGrain: string;
     atmosphericParticles: string;
     reducedMotion: string;
@@ -330,6 +335,9 @@ export interface LocaleTexts {
       otherNearbyMany: string;
       collectedPrefix: string;
       examinedPrefix: string;
+      slotAnalyzing: string;
+      slotUnexamined: string;
+      clickToFocusSearch: string;
       categories: Record<InteractiveItemCategory, string>;
     };
     inventory: {
@@ -352,22 +360,22 @@ export interface LocaleTexts {
       containerSearchHint: string;
       contentsLabel: string;
       equipmentTitle: string;
-      equipmentDemoTag: string;
       equipmentHint: string;
-      equipmentSlots: {
-        head: string;
-        torso: string;
-        hands: string;
-        legs: string;
-        feet: string;
-        backpack: string;
-        accessory: string;
-      };
+      equipmentSlots: Record<EquipmentSlotId, string>;
       slotEmpty: string;
-      stashHeading: string;
+      inHandTitle: string;
+      inHandEmpty: string;
+      holdInHand: string;
+      stowFromHand: string;
+      dockCollapse: string;
+      dockExpand: string;
+      compartmentsHeading: string;
+      noStorageEquipped: string;
       equip: string;
       unequip: string;
       equippedLabel: string;
+      equipSlotLabel: string;
+      compartmentsCountLabel: string;
       incompatibleSlot: string;
       detailsTitle: string;
       dimensionsLabel: string;
@@ -377,13 +385,29 @@ export interface LocaleTexts {
       cancel: string;
       collect: string;
       store: string;
+      examine: string;
+      split: string;
+      splitConfirm: string;
+      drop: string;
+      sort: string;
+      compact: string;
       selectedLabel: string;
       moveHint: string;
       dragHint: string;
       placementInvalid: string;
       transferUnavailable: string;
-      unplacedWarning: string;
-      gridHint: string;
+      mutationErrors: {
+        compartment_not_empty: string;
+        incompatible_category: string;
+        out_of_bounds: string;
+        occupied: string;
+        weight: string;
+        slots: string;
+        not_equippable: string;
+        slot_mismatch: string;
+        invalid_quantity: string;
+        generic: string;
+      };
     };
   };
   dataError: {
@@ -614,6 +638,11 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         'pt-BR': 'Português (BR)',
         en: 'English',
       },
+      inventoryLayout: 'Layout do Inventário',
+      inventoryLayoutOptions: {
+        classic: 'Clássico (Lateral)',
+        docked: 'Modular (Inferior)',
+      },
       filmGrain: 'Grão Cinematográfico',
       atmosphericParticles: 'Partículas de Cinza',
       reducedMotion: 'Reduzir Movimento',
@@ -812,7 +841,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           pause_search: 'Pausar',
           collect: 'Recolher',
         },
-        contentsHeading: 'Itens descobertos',
+        contentsHeading: 'Conteúdo',
         unsearchedPrompt: 'Conteúdo ainda não verificado. Inicie uma busca para revistar o interior.',
         searchingSlotPrompt: 'Vasculhando compartimento…',
         pausedSlotPrompt: 'Restam áreas não verificadas.',
@@ -822,6 +851,9 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         otherNearbyMany: '+{n} próximos',
         collectedPrefix: 'Recolhido',
         examinedPrefix: 'Inspeção',
+        slotAnalyzing: 'Analisando objeto selecionado',
+        slotUnexamined: 'Não examinado',
+        clickToFocusSearch: 'Clique em ? para priorizar busca',
         categories: {
           water: 'Água',
           food: 'Alimento',
@@ -831,60 +863,87 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           fuel: 'Combustível',
           material: 'Material',
           document: 'Documento',
+          clothing: 'Vestimenta',
+          equipment: 'Equipamento',
         },
       },
       inventory: {
-        title: 'Mochila',
-        slotsLabel: 'Espaços',
-        weightLabel: 'Peso',
-        empty: 'Mochila vazia.',
+        title: 'Inventário',
+        slotsLabel: 'Itens',
+        weightLabel: 'Carga',
+        empty: 'Nenhum item guardado.',
         unitWeightLabel: 'un',
         totalWeightLabel: 'total',
-        refusedSlots: 'Sem espaço na mochila.',
-        refusedWeight: 'Peso demais para carregar.',
-        openButton: 'Mochila (I)',
+        refusedSlots: 'Sem espaço disponível.',
+        refusedWeight: 'Peso excedido.',
+        openButton: 'Inventário (I)',
         closeButton: 'Fechar',
         closeAria: 'Fechar inventário',
-        keyboardHint: 'R girar · Esc cancelar / fechar',
+        keyboardHint: 'Arraste · R girar · Clique direito ações · Esc fechar',
         containerTitle: 'Recipiente',
         containerEmpty: 'Nada encontrado.',
-        containerHint: 'Aproxime-se de um recipiente para ver seu conteúdo.',
+        containerHint: 'Aproxime-se de um recipiente para acessar seu interior.',
         containerClosed: 'Recipiente fechado. Abra para acessar o conteúdo.',
         containerSearchHint: 'Vasculhe o recipiente para revelar os itens.',
         contentsLabel: 'Itens',
         equipmentTitle: 'Equipamento',
-        equipmentDemoTag: 'demo',
-        equipmentHint: 'Selecione uma peça e um slot compatível.',
+        equipmentHint: 'Slots ativos do personagem.',
         equipmentSlots: {
           head: 'Cabeça',
+          glasses: 'Óculos',
+          scarf: 'Cachecol',
           torso: 'Torso',
           hands: 'Mãos',
-          legs: 'Pernas',
+          legs: 'Calça',
           feet: 'Pés',
           backpack: 'Mochila',
-          accessory: 'Acessório',
         },
         slotEmpty: 'Vazio',
-        stashHeading: 'Peças',
+        inHandTitle: 'Item na mão',
+        inHandEmpty: 'Mão vazia',
+        holdInHand: 'Segurar na mão',
+        stowFromHand: 'Guardar',
+        dockCollapse: 'Recolher equipamento e mão',
+        dockExpand: 'Expandir equipamento e mão',
+        compartmentsHeading: 'Compartimentos',
+        noStorageEquipped: 'Nenhum compartimento equipado.',
         equip: 'Equipar',
         unequip: 'Desequipar',
         equippedLabel: 'Equipado',
+        equipSlotLabel: 'Slot',
+        compartmentsCountLabel: 'Compartimentos',
         incompatibleSlot: 'Esta peça não encaixa nesse slot.',
         detailsTitle: 'Detalhes',
-        dimensionsLabel: 'Dimensões',
+        dimensionsLabel: 'Tamanho',
         quantityLabel: 'Qtd',
         categoryLabel: 'Categoria',
         rotate: 'Girar (R)',
-        cancel: 'Cancelar (Esc)',
+        cancel: 'Cancelar',
         collect: 'Coletar',
         store: 'Guardar',
+        examine: 'Examinar',
+        split: 'Dividir pilha',
+        splitConfirm: 'Dividir',
+        drop: 'Descartar',
+        sort: 'Organizar',
+        compact: 'Compactar',
         selectedLabel: 'Selecionado',
-        moveHint: 'Clique em uma célula válida para mover.',
-        dragHint: 'Arraste para mover entre a mochila e o recipiente.',
-        placementInvalid: 'O item não cabe nessa posição.',
-        transferUnavailable: 'Nenhum recipiente aberto para transferir.',
-        unplacedWarning: '{n} item(ns) sem espaço na grade.',
-        gridHint: 'Grade 6 × 5 · clique ou arraste',
+        moveHint: 'Arraste ou clique em uma célula livre.',
+        dragHint: 'Arraste entre compartimentos e recipientes.',
+        placementInvalid: 'Posição inválida para este item.',
+        transferUnavailable: 'Nenhum recipiente aberto por perto.',
+        mutationErrors: {
+          compartment_not_empty: 'Esvazie os bolsos desta peça antes de removê-la.',
+          incompatible_category: 'Este compartimento não aceita essa categoria.',
+          out_of_bounds: 'Fora dos limites do compartimento.',
+          occupied: 'Espaço ocupado.',
+          weight: 'Limite de carga excedido.',
+          slots: 'Sem espaço livre nos compartimentos.',
+          not_equippable: 'Este item não pode ser equipado.',
+          slot_mismatch: 'Slot incompatível com este equipamento.',
+          invalid_quantity: 'Quantidade inválida para dividir.',
+          generic: 'Ação indisponível.',
+        },
       },
     },
     dataError: {
@@ -1113,6 +1172,11 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         'pt-BR': 'Português (BR)',
         en: 'English',
       },
+      inventoryLayout: 'Inventory Layout',
+      inventoryLayoutOptions: {
+        classic: 'Classic (Side)',
+        docked: 'Docked (Bottom)',
+      },
       filmGrain: 'Film Grain',
       atmosphericParticles: 'Ash Particles',
       reducedMotion: 'Reduce Motion',
@@ -1311,7 +1375,7 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           pause_search: 'Pause',
           collect: 'Collect',
         },
-        contentsHeading: 'Discovered items',
+        contentsHeading: 'Contents',
         unsearchedPrompt: 'Compartment unverified. Start a search to uncover its contents.',
         searchingSlotPrompt: 'Searching compartment…',
         pausedSlotPrompt: 'Unchecked areas remain.',
@@ -1321,6 +1385,9 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         otherNearbyMany: '+{n} nearby',
         collectedPrefix: 'Collected',
         examinedPrefix: 'Inspection',
+        slotAnalyzing: 'Analyzing selected item',
+        slotUnexamined: 'Unexamined',
+        clickToFocusSearch: 'Click ? to focus search',
         categories: {
           water: 'Water',
           food: 'Food',
@@ -1330,21 +1397,23 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           fuel: 'Fuel',
           material: 'Material',
           document: 'Document',
+          clothing: 'Clothing',
+          equipment: 'Equipment',
         },
       },
       inventory: {
-        title: 'Pack',
-        slotsLabel: 'Slots',
-        weightLabel: 'Weight',
-        empty: 'Pack is empty.',
+        title: 'Inventory',
+        slotsLabel: 'Items',
+        weightLabel: 'Load',
+        empty: 'No items stored.',
         unitWeightLabel: 'ea',
         totalWeightLabel: 'total',
-        refusedSlots: 'No room left in the pack.',
-        refusedWeight: 'Too heavy to carry.',
+        refusedSlots: 'No space available.',
+        refusedWeight: 'Weight limit exceeded.',
         openButton: 'Pack (I)',
         closeButton: 'Close',
         closeAria: 'Close inventory',
-        keyboardHint: 'R rotate · Esc cancel / close',
+        keyboardHint: 'Drag · R rotate · Right-click actions · Esc close',
         containerTitle: 'Container',
         containerEmpty: 'Nothing found.',
         containerHint: 'Approach a container to inspect its contents.',
@@ -1352,38 +1421,63 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         containerSearchHint: 'Search the container to reveal its items.',
         contentsLabel: 'Items',
         equipmentTitle: 'Equipment',
-        equipmentDemoTag: 'demo',
-        equipmentHint: 'Select a piece, then a compatible slot.',
+        equipmentHint: 'Active gear slots.',
         equipmentSlots: {
           head: 'Head',
+          glasses: 'Glasses',
+          scarf: 'Scarf',
           torso: 'Torso',
           hands: 'Hands',
-          legs: 'Legs',
+          legs: 'Pants',
           feet: 'Feet',
           backpack: 'Backpack',
-          accessory: 'Accessory',
         },
         slotEmpty: 'Empty',
-        stashHeading: 'Pieces',
+        inHandTitle: 'Item in hand',
+        inHandEmpty: 'Empty hand',
+        holdInHand: 'Hold in hand',
+        stowFromHand: 'Stow',
+        dockCollapse: 'Collapse gear & hand',
+        dockExpand: 'Expand gear & hand',
+        compartmentsHeading: 'Storage',
+        noStorageEquipped: 'No storage compartments equipped.',
         equip: 'Equip',
         unequip: 'Unequip',
         equippedLabel: 'Equipped',
+        equipSlotLabel: 'Slot',
+        compartmentsCountLabel: 'Pockets',
         incompatibleSlot: 'This item does not fit this slot.',
         detailsTitle: 'Details',
-        dimensionsLabel: 'Dimensions',
+        dimensionsLabel: 'Size',
         quantityLabel: 'Qty',
         categoryLabel: 'Category',
         rotate: 'Rotate (R)',
-        cancel: 'Cancel (Esc)',
+        cancel: 'Cancel',
         collect: 'Collect',
         store: 'Store',
+        examine: 'Examine',
+        split: 'Split stack',
+        splitConfirm: 'Split',
+        drop: 'Drop',
+        sort: 'Sort',
+        compact: 'Compact',
         selectedLabel: 'Selected',
-        moveHint: 'Click a valid cell to move.',
-        dragHint: 'Drag to move between the pack and the container.',
-        placementInvalid: 'The item does not fit in that position.',
-        transferUnavailable: 'No open container to transfer to.',
-        unplacedWarning: '{n} item(s) have no grid space.',
-        gridHint: '6 × 5 grid · click or drag',
+        moveHint: 'Drag or click a free cell.',
+        dragHint: 'Drag between pockets and containers.',
+        placementInvalid: 'Invalid placement for this item.',
+        transferUnavailable: 'No open container nearby.',
+        mutationErrors: {
+          compartment_not_empty: 'Empty this piece’s pockets before removing it.',
+          incompatible_category: 'This compartment does not accept that category.',
+          out_of_bounds: 'Out of compartment bounds.',
+          occupied: 'Space already occupied.',
+          weight: 'Carry weight limit exceeded.',
+          slots: 'No free slot space left.',
+          not_equippable: 'This item cannot be equipped.',
+          slot_mismatch: 'Slot does not match this gear.',
+          invalid_quantity: 'Invalid split quantity.',
+          generic: 'Action unavailable.',
+        },
       },
     },
     dataError: {

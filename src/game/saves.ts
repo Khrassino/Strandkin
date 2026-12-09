@@ -189,49 +189,63 @@ function sanitizeWorldInteractions(
         (id): id is string => typeof id === 'string' && id.trim().length > 0
       )
     : [];
+
+  const sanitizeContentList = (rawList: unknown) =>
+    Array.isArray(rawList)
+      ? rawList
+          .filter(
+            (c): c is Record<string, unknown> =>
+              Boolean(
+                c &&
+                  typeof c === 'object' &&
+                  typeof (c as Record<string, unknown>).instanceId === 'string' &&
+                  ((c as Record<string, unknown>).instanceId as string).length > 0 &&
+                  typeof (c as Record<string, unknown>).itemId === 'string' &&
+                  ((c as Record<string, unknown>).itemId as string).length > 0 &&
+                  typeof (c as Record<string, unknown>).quantity === 'number' &&
+                  Number.isFinite((c as Record<string, unknown>).quantity) &&
+                  ((c as Record<string, unknown>).quantity as number) >= 1
+              )
+          )
+          .map((c) => ({
+            instanceId: c.instanceId as string,
+            itemId: c.itemId as string,
+            quantity: Math.floor(c.quantity as number),
+            ...(typeof c.discovered === 'boolean'
+              ? { discovered: c.discovered }
+              : {}),
+            ...(typeof c.revealTimeSec === 'number' &&
+            Number.isFinite(c.revealTimeSec) &&
+            c.revealTimeSec >= 0
+              ? { revealTimeSec: c.revealTimeSec }
+              : {}),
+            ...(typeof c.itemProgressSec === 'number' &&
+            Number.isFinite(c.itemProgressSec) &&
+            c.itemProgressSec >= 0
+              ? { itemProgressSec: c.itemProgressSec }
+              : {}),
+            ...(typeof c.gridX === 'number' &&
+            Number.isInteger(c.gridX) &&
+            c.gridX >= 0
+              ? { gridX: c.gridX }
+              : {}),
+            ...(typeof c.gridY === 'number' &&
+            Number.isInteger(c.gridY) &&
+            c.gridY >= 0
+              ? { gridY: c.gridY }
+              : {}),
+            ...(typeof c.gridRotated === 'boolean'
+              ? { gridRotated: c.gridRotated }
+              : {}),
+          }))
+      : [];
+
   const objects: Record<string, InteractiveObjectPersistenceRecord> = {};
   if (candidate.objects && typeof candidate.objects === 'object') {
     for (const [id, entry] of Object.entries(candidate.objects)) {
       if (!id || !entry || typeof entry !== 'object') continue;
       const rec = entry as Partial<InteractiveObjectPersistenceRecord>;
-      const contents = Array.isArray(rec.contents)
-        ? rec.contents
-            .filter(
-              (
-                c
-              ): c is {
-                instanceId: string;
-                itemId: string;
-                quantity: number;
-                discovered?: boolean;
-                revealTimeSec?: number;
-              } =>
-                Boolean(
-                  c &&
-                    typeof c === 'object' &&
-                    typeof c.instanceId === 'string' &&
-                    c.instanceId.length > 0 &&
-                    typeof c.itemId === 'string' &&
-                    c.itemId.length > 0 &&
-                    typeof c.quantity === 'number' &&
-                    Number.isFinite(c.quantity) &&
-                    c.quantity >= 1
-                )
-            )
-            .map((c) => ({
-              instanceId: c.instanceId,
-              itemId: c.itemId,
-              quantity: Math.floor(c.quantity),
-              ...(typeof c.discovered === 'boolean'
-                ? { discovered: c.discovered }
-                : {}),
-              ...(typeof c.revealTimeSec === 'number' &&
-              Number.isFinite(c.revealTimeSec) &&
-              c.revealTimeSec >= 0
-                ? { revealTimeSec: c.revealTimeSec }
-                : {}),
-            }))
-        : [];
+      const contents = sanitizeContentList(rec.contents);
       const searchStatus = isValidPersistedSearchStatus(rec.searchStatus)
         ? rec.searchStatus === 'searching'
           ? 'paused'
@@ -249,19 +263,58 @@ function sanitizeWorldInteractions(
         rec.searchTotalSec > 0
           ? rec.searchTotalSec
           : undefined;
+      const activeSearchInstanceId =
+        typeof rec.activeSearchInstanceId === 'string' &&
+        rec.activeSearchInstanceId.trim().length > 0
+          ? rec.activeSearchInstanceId
+          : undefined;
       objects[id] = {
         open: Boolean(rec.open),
         examined: Boolean(rec.examined),
         ...(searchStatus !== undefined ? { searchStatus } : {}),
         ...(searchProgressSec !== undefined ? { searchProgressSec } : {}),
         ...(searchTotalSec !== undefined ? { searchTotalSec } : {}),
+        ...(activeSearchInstanceId !== undefined
+          ? { activeSearchInstanceId }
+          : {}),
         contents,
       };
     }
   }
+
+  const dynamicObjects = Array.isArray(candidate.dynamicObjects)
+    ? candidate.dynamicObjects
+        .filter(
+          (dyn): dyn is NonNullable<WorldInteractionSaveState['dynamicObjects']>[number] =>
+            Boolean(
+              dyn &&
+                typeof dyn === 'object' &&
+                typeof dyn.id === 'string' &&
+                dyn.id.trim().length > 0 &&
+                typeof dyn.visualKind === 'string' &&
+                typeof dyn.x === 'number' &&
+                Number.isFinite(dyn.x) &&
+                typeof dyn.y === 'number' &&
+                Number.isFinite(dyn.y)
+            )
+        )
+        .map((dyn) => ({
+          id: dyn.id,
+          visualKind: dyn.visualKind,
+          x: dyn.x,
+          y: dyn.y,
+          angle: Number.isFinite(dyn.angle) ? dyn.angle : 0,
+          contents: sanitizeContentList(dyn.contents),
+        }))
+        .filter((dyn) => dyn.contents.length > 0)
+    : undefined;
+
   return {
     removedObjectIds,
     objects,
+    ...(dynamicObjects && dynamicObjects.length > 0
+      ? { dynamicObjects }
+      : {}),
   };
 }
 
@@ -281,12 +334,23 @@ function cloneWorldInteractions(
       ...(rec.searchTotalSec !== undefined
         ? { searchTotalSec: rec.searchTotalSec }
         : {}),
+      ...(rec.activeSearchInstanceId !== undefined
+        ? { activeSearchInstanceId: rec.activeSearchInstanceId }
+        : {}),
       contents: rec.contents.map((c) => ({ ...c })),
     };
   }
   return {
     removedObjectIds: [...state.removedObjectIds],
     objects,
+    ...(state.dynamicObjects && state.dynamicObjects.length > 0
+      ? {
+          dynamicObjects: state.dynamicObjects.map((d) => ({
+            ...d,
+            contents: d.contents.map((c) => ({ ...c })),
+          })),
+        }
+      : {}),
   };
 }
 

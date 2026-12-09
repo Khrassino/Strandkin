@@ -27,10 +27,13 @@ import type {
   InventoryHudSnapshot,
   InventoryRefusalReason,
 } from '../game/inventory';
+import { Hand } from 'lucide-react';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
+import type { InventoryLayoutId } from '../game/settings';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 import { InteractionPanel } from './InteractionPanel';
 import { InventoryPanel } from './InventoryPanel';
+import { ItemGlyph } from './inventory/itemVisuals';
 
 type DebugPanelTabId = 'physique' | 'world' | 'metrics';
 
@@ -47,12 +50,14 @@ interface WorldHudProps {
   paused: boolean;
   savedFeedbackSlot: number | null;
   showControlHints: boolean;
+  inventoryLayout: InventoryLayoutId;
   debugVisible: boolean;
   interactionSnapshot: InteractionHudSnapshot;
   interactionFeedback: InventoryTransferPayload | null;
   inventorySnapshot: InventoryHudSnapshot;
   inventoryRefusal: InventoryRefusalReason | null;
   bus: GameEventBus;
+  onInventoryOpenChange?: (open: boolean) => void;
   onTogglePause: () => void;
 }
 
@@ -69,12 +74,14 @@ export function WorldHud({
   paused,
   savedFeedbackSlot,
   showControlHints,
+  inventoryLayout,
   debugVisible,
   interactionSnapshot,
   interactionFeedback,
   inventorySnapshot,
   inventoryRefusal,
   bus,
+  onInventoryOpenChange,
   onTogglePause,
 }: WorldHudProps) {
   const t = texts.world;
@@ -110,6 +117,10 @@ export function WorldHud({
   const [activeDebugTab, setActiveDebugTab] =
     useState<DebugPanelTabId>('physique');
   const [inventoryOpen, setInventoryOpen] = useState(false);
+
+  useEffect(() => {
+    onInventoryOpenChange?.(inventoryOpen);
+  }, [inventoryOpen, onInventoryOpenChange]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -183,43 +194,51 @@ export function WorldHud({
       {/* Top Corners Only — keeps >= 85% of viewport completely unobstructed */}
       <div className="flex items-start justify-between gap-4">
         {/* Top-Left: Survivor, Background, Objective, Zone */}
-        <div className="pointer-events-auto max-w-md border border-white/14 bg-[#090A0C]/88 px-4 py-3 text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              data-testid="hud-survivor-name"
-              className="font-display text-sm font-semibold uppercase tracking-[0.14em] text-[#F1EDE4]"
-            >
-              {runSave.character.survivorName}
-            </span>
-            <span className="text-white/25" aria-hidden="true">
-              ·
-            </span>
-            <span
-              data-testid="hud-preset-name"
-              className="uppercase tracking-[0.14em] text-[#C8BFA8]"
-            >
-              {getLocalizedText(preset.label, locale)}
-            </span>
+        {!inventoryOpen ? (
+          <div className="pointer-events-auto max-w-md border border-white/14 bg-[#090A0C]/88 px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="hud-survivor-name"
+                className="font-display text-sm font-semibold uppercase tracking-[0.14em] text-[#F1EDE4]"
+              >
+                {runSave.character.survivorName}
+              </span>
+              <span className="text-white/25" aria-hidden="true">
+                ·
+              </span>
+              <span
+                data-testid="hud-preset-name"
+                className="uppercase tracking-[0.14em] text-[#C8BFA8]"
+              >
+                {getLocalizedText(preset.label, locale)}
+              </span>
+            </div>
+
+            <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#8E9196]">
+              {t.zoneLabel}:{' '}
+              <span data-testid="hud-zone-name" className="text-[#D6D2C9]">
+                {getLocalizedText(zone.name, locale)}
+              </span>
+            </p>
+
+            <p className="mt-1.5 text-[11px] leading-relaxed text-[#B8B4AA]">
+              <span className="uppercase tracking-[0.12em] text-[#8E9196]">
+                {t.objectiveLabel}:{' '}
+              </span>
+              <span data-testid="hud-objective">{runSave.character.objective}</span>
+            </p>
           </div>
-
-          <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#8E9196]">
-            {t.zoneLabel}:{' '}
-            <span data-testid="hud-zone-name" className="text-[#D6D2C9]">
-              {getLocalizedText(zone.name, locale)}
-            </span>
-          </p>
-
-          <p className="mt-1.5 text-[11px] leading-relaxed text-[#B8B4AA]">
-            <span className="uppercase tracking-[0.12em] text-[#8E9196]">
-              {t.objectiveLabel}:{' '}
-            </span>
-            <span data-testid="hud-objective">{runSave.character.objective}</span>
-          </p>
-        </div>
+        ) : (
+          <div aria-hidden="true" />
+        )}
 
         {/* Top-Right: Position + Quick Save + Menu */}
-        <div className="pointer-events-auto flex flex-col items-end gap-2">
-          <div className="flex items-center gap-2 border border-white/14 bg-[#090A0C]/88 px-3.5 py-2 text-xs">
+        <div
+          className={`pointer-events-auto max-w-full flex-col items-end gap-2 ${
+            inventoryOpen ? 'hidden md:flex' : 'flex'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-end gap-2 border border-white/14 bg-[#090A0C]/88 px-3 py-2 text-xs">
             <span
               data-testid="hud-coordinates"
               className="font-mono-tabular text-[11px] text-[#B6B2A8]"
@@ -258,44 +277,46 @@ export function WorldHud({
             </button>
           </div>
 
-          <div
-            role="group"
-            aria-label={t.seasons.label}
-            className="flex items-center gap-1 border border-white/14 bg-[#090A0C]/88 px-2 py-1.5 text-[10px]"
-          >
-            <span className="px-1.5 uppercase tracking-[0.14em] text-[#8E9196]">
-              {t.seasons.label}
-            </span>
-            {(
-              [
-                ['spring', t.seasons.spring],
-                ['summer', t.seasons.summer],
-                ['autumn', t.seasons.autumn],
-                ['winter', t.seasons.winter],
-                ['winter_snow', t.seasons.winter_snow],
-              ] as const
-            ).map(([seasonId, label]) => {
-              const isSelected = activeSeason === seasonId;
-              return (
-                <button
-                  key={seasonId}
-                  type="button"
-                  data-testid={`hud-season-${seasonId}`}
-                  aria-pressed={isSelected}
-                  onClick={() =>
-                    bus.emit('world:seasonChangeRequested', { season: seasonId })
-                  }
-                  className={`border px-2 py-0.5 uppercase tracking-[0.12em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
-                    isSelected
-                      ? 'border-white/45 bg-white/[0.14] text-[#F1EDE4]'
-                      : 'border-white/12 bg-transparent text-[#8E9196] hover:border-white/28 hover:text-[#D6D2C9]'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
+          {!inventoryOpen && (
+            <div
+              role="group"
+              aria-label={t.seasons.label}
+              className="flex flex-wrap items-center justify-end gap-1 border border-white/14 bg-[#090A0C]/88 px-2 py-1.5 text-[10px]"
+            >
+              <span className="px-1.5 uppercase tracking-[0.14em] text-[#8E9196]">
+                {t.seasons.label}
+              </span>
+              {(
+                [
+                  ['spring', t.seasons.spring],
+                  ['summer', t.seasons.summer],
+                  ['autumn', t.seasons.autumn],
+                  ['winter', t.seasons.winter],
+                  ['winter_snow', t.seasons.winter_snow],
+                ] as const
+              ).map(([seasonId, label]) => {
+                const isSelected = activeSeason === seasonId;
+                return (
+                  <button
+                    key={seasonId}
+                    type="button"
+                    data-testid={`hud-season-${seasonId}`}
+                    aria-pressed={isSelected}
+                    onClick={() =>
+                      bus.emit('world:seasonChangeRequested', { season: seasonId })
+                    }
+                    className={`border px-2 py-0.5 uppercase tracking-[0.12em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                      isSelected
+                        ? 'border-white/45 bg-white/[0.14] text-[#F1EDE4]'
+                        : 'border-white/12 bg-transparent text-[#8E9196] hover:border-white/28 hover:text-[#D6D2C9]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {savedFeedbackSlot !== null && (
             <div
@@ -310,7 +331,7 @@ export function WorldHud({
       </div>
 
       {/* Contextual Object Interaction Panel */}
-      {!paused && (
+      {!paused && !inventoryOpen && (
         <InteractionPanel
           texts={texts}
           locale={locale}
@@ -338,13 +359,59 @@ export function WorldHud({
           registry={registry}
           inventory={inventorySnapshot}
           interaction={interactionSnapshot}
+          inventoryLayout={inventoryLayout}
           bus={bus}
           onClose={() => setInventoryOpen(false)}
         />
       )}
 
+      {/* Centered bottom-bar in-hand item indicator */}
+      {!paused && !inventoryOpen && (
+        <button
+          type="button"
+          data-testid="hud-hand-indicator"
+          aria-label={`${t.inventory.inHandTitle}: ${
+            inventorySnapshot.inHand
+              ? getLocalizedText(inventorySnapshot.inHand.name, locale)
+              : t.inventory.inHandEmpty
+          }`}
+          onClick={() => setInventoryOpen(true)}
+          className={`pointer-events-auto fixed left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 border border-white/14 bg-[#090A0C]/88 px-3 py-1.5 text-[11px] transition-colors duration-150 hover:border-white/30 cursor-pointer ${
+            showStaminaBar ? 'bottom-20 sm:bottom-14' : 'bottom-14 sm:bottom-5'
+          }`}
+        >
+          {inventorySnapshot.inHand ? (
+            <ItemGlyph
+              itemId={inventorySnapshot.inHand.itemId}
+              category={inventorySnapshot.inHand.category}
+              className="h-3.5 w-3.5 shrink-0 text-[#E6E2D8]"
+            />
+          ) : (
+            <Hand className="h-3.5 w-3.5 shrink-0 text-[#6F7378]" aria-hidden="true" />
+          )}
+          <span className="text-[9px] uppercase tracking-[0.14em] text-[#8E9196]">
+            {t.inventory.inHandTitle}
+          </span>
+          <span className="h-3 w-px bg-white/12" aria-hidden="true" />
+          <span
+            className={`max-w-[160px] truncate ${
+              inventorySnapshot.inHand ? 'text-[#F1EDE4]' : 'text-[#7D8085]'
+            }`}
+          >
+            {inventorySnapshot.inHand
+              ? getLocalizedText(inventorySnapshot.inHand.name, locale)
+              : t.inventory.inHandEmpty}
+          </span>
+          {inventorySnapshot.inHand && inventorySnapshot.inHand.quantity > 1 && (
+            <span className="font-mono-tabular text-[10px] text-[#C8BFA8]">
+              ×{inventorySnapshot.inHand.quantity}
+            </span>
+          )}
+        </button>
+      )}
+
       {/* Bottom-Left Controls Hint */}
-      {showControlHints && !paused && (
+      {showControlHints && !paused && !inventoryOpen && (
         <div className="flex justify-start">
           <span className="border border-white/10 bg-[#090A0C]/80 px-3 py-1.5 text-[11px] uppercase tracking-[0.14em] text-[#8E9196]">
             {t.controlsHint}

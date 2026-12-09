@@ -592,3 +592,410 @@ test('real pickup is refused when the inventory is full and collected after a sl
     bridge.dispose();
   }
 });
+
+test('equipment starting compartments omit unequipped backpack and enforce compartment_not_empty', async () => {
+  const registry = await loadAndValidateContent(fsTextFetcher, fsBinaryFetcher);
+  const inv = new CharacterInventory({
+    limits: registry.inventory,
+    items: registry.interactions.items,
+  });
+
+  const initial = inv.getSnapshot();
+  assert.equal(initial.equipped.backpack, undefined);
+  assert.equal(
+    initial.compartments.some((c) => c.ownerSlot === 'backpack'),
+    false
+  );
+  assert.ok(initial.compartments.some((c) => c.ownerSlot === 'torso'));
+  assert.ok(initial.compartments.some((c) => c.ownerSlot === 'legs'));
+
+  const backpackDef = registry.interactions.items.field_backpack;
+  const acceptBp = inv.addTransfer({
+    transferId: 'bp_pickup_1',
+    sourceObjectId: 'ground',
+    sourceObjectType: 'pickup',
+    itemId: backpackDef.id,
+    instanceId: 'bp_inst_1',
+    category: backpackDef.category,
+    name: { ...backpackDef.name },
+    description: { ...backpackDef.description },
+    quantity: 1,
+    unitWeightKg: backpackDef.weightKg,
+    totalWeightKg: backpackDef.weightKg,
+    stackable: false,
+    sequence: 1,
+  });
+  assert.equal(acceptBp.acceptedQuantity, 1);
+
+  // When 2x3 backpack doesn't fit in 2x2 pockets and backpack slot is empty, it auto-equips
+  const afterEquip = inv.getSnapshot();
+  assert.equal(afterEquip.equipped.backpack?.itemId, 'field_backpack');
+  assert.equal(afterEquip.compartments[0].ownerSlot, 'backpack');
+  assert.ok(afterEquip.maxSlots > initial.maxSlots);
+
+  // Picking up an empty wool_hat stores it in pockets, then equipFromInventory equips it
+  const hatDef = registry.interactions.items.wool_hat;
+  assert.equal(
+    inv.addTransfer({
+      transferId: 'hat_pickup_1',
+      sourceObjectId: 'crate',
+      sourceObjectType: 'container',
+      itemId: hatDef.id,
+      instanceId: 'hat_inst_1',
+      category: hatDef.category,
+      name: { ...hatDef.name },
+      description: { ...hatDef.description },
+      quantity: 1,
+      unitWeightKg: hatDef.weightKg,
+      totalWeightKg: hatDef.weightKg,
+      stackable: false,
+      sequence: 1,
+    }).acceptedQuantity,
+    1
+  );
+  assert.equal(inv.equipFromInventory('hat_inst_1', 'head').ok, true);
+  assert.equal(inv.getSnapshot().equipped.head?.itemId, 'wool_hat');
+
+  const bandageDef = registry.interactions.items.bandage_roll;
+  inv.addTransfer(
+    {
+      transferId: 'bandage_in_bp',
+      sourceObjectId: 'crate',
+      sourceObjectType: 'container',
+      itemId: bandageDef.id,
+      instanceId: 'bandage_bp_1',
+      category: bandageDef.category,
+      name: { ...bandageDef.name },
+      description: { ...bandageDef.description },
+      quantity: 2,
+      unitWeightKg: bandageDef.weightKg,
+      totalWeightKg: bandageDef.weightKg * 2,
+      stackable: true,
+      sequence: 2,
+    },
+    { compartmentId: afterEquip.compartments[0].id, x: 0, y: 0, rotated: false }
+  );
+
+  // Cannot unequip or drop backpack while its compartment contains items
+  assert.deepEqual(inv.unequipToInventory('backpack'), {
+    ok: false,
+    reason: 'compartment_not_empty',
+  });
+  assert.equal(inv.removeEquipped('backpack'), null);
+
+  // Move bandage out to torso pocket; hat unequips into torso pocket, empty backpack cannot fit in 2x2 pockets so must be dropped (removeEquipped)
+  const torsoComp = afterEquip.compartments.find((c) => c.ownerSlot === 'torso')!;
+  const legsComp = afterEquip.compartments.find((c) => c.ownerSlot === 'legs')!;
+  const moved = inv.moveOrMergeItem('bandage_bp_1', torsoComp.id, 0, 0, false);
+  assert.equal(moved.ok, true);
+  assert.equal(inv.unequipToInventory('head', legsComp.id, 0, 0).ok, true);
+  assert.equal(inv.getSnapshot().equipped.head, undefined);
+  assert.deepEqual(inv.unequipToInventory('backpack'), {
+    ok: false,
+    reason: 'slots',
+  });
+  const removedBp = inv.removeEquipped('backpack');
+  assert.equal(removedBp?.itemId, 'field_backpack');
+  assert.equal(inv.getSnapshot().equipped.backpack, undefined);
+  assert.equal(
+    inv.getSnapshot().compartments.some((c) => c.ownerSlot === 'backpack'),
+    false
+  );
+});
+
+test('moveOrMergeItem, splitStack, compactCompartment, sortCompartment and spatial save round-trip work', async () => {
+  const registry = await loadAndValidateContent(fsTextFetcher, fsBinaryFetcher);
+  const inv = new CharacterInventory({
+    limits: registry.inventory,
+    items: registry.interactions.items,
+  });
+
+  const bandageDef = registry.interactions.items.bandage_roll;
+  const canteenDef = registry.interactions.items.metal_canteen;
+  const jacketComp = inv
+    .getSnapshot()
+    .compartments.find((c) => c.ownerSlot === 'torso')!;
+
+  inv.addTransfer(
+    {
+      transferId: 'split_src_1',
+      sourceObjectId: 'crate',
+      sourceObjectType: 'container',
+      itemId: bandageDef.id,
+      instanceId: 'bandages_a',
+      category: bandageDef.category,
+      name: { ...bandageDef.name },
+      description: { ...bandageDef.description },
+      quantity: 4,
+      unitWeightKg: bandageDef.weightKg,
+      totalWeightKg: bandageDef.weightKg * 4,
+      stackable: true,
+      sequence: 1,
+    },
+    { compartmentId: jacketComp.id, x: 1, y: 1, rotated: false }
+  );
+
+  const splitRes = inv.splitStack('bandages_a', 1, {
+    compartmentId: jacketComp.id,
+    x: 0,
+    y: 0,
+    rotated: false,
+  });
+  assert.equal(splitRes.ok, true);
+  const splitId = splitRes.ok ? splitRes.createdInstanceId! : '';
+  assert.equal(inv.getItem('bandages_a')?.quantity, 3);
+  assert.equal(inv.getItem(splitId)?.quantity, 1);
+
+  // Merge split stack back onto bandages_a
+  const mergeRes = inv.moveOrMergeItem(splitId, jacketComp.id, 1, 1, false);
+  assert.deepEqual(mergeRes, { ok: true, merged: true });
+  assert.equal(inv.getItem('bandages_a')?.quantity, 4);
+  assert.equal(inv.getItem(splitId), undefined);
+
+  // Add second item at bottom-right and compact toward top-left
+  inv.addTransfer(
+    {
+      transferId: 'canteen_1',
+      sourceObjectId: 'crate',
+      sourceObjectType: 'container',
+      itemId: canteenDef.id,
+      instanceId: 'canteen_x',
+      category: canteenDef.category,
+      name: { ...canteenDef.name },
+      description: { ...canteenDef.description },
+      quantity: 1,
+      unitWeightKg: canteenDef.weightKg,
+      totalWeightKg: canteenDef.weightKg,
+      stackable: false,
+      sequence: 2,
+    },
+    { compartmentId: jacketComp.id, x: 2, y: 0, rotated: false }
+  );
+  assert.equal(inv.compactCompartment(jacketComp.id).ok, true);
+  assert.equal(inv.sortCompartment(jacketComp.id).ok, true);
+
+  // Save/load preserves exact placements and equipment
+  const saved = inv.exportSaveState();
+  const sanitized = sanitizeInventorySaveState(JSON.parse(JSON.stringify(saved)));
+  assert.ok(sanitized);
+  const reloaded = new CharacterInventory({
+    limits: registry.inventory,
+    items: registry.interactions.items,
+    saveState: sanitized,
+  });
+  assert.deepEqual(
+    reloaded.getPlacement('bandages_a'),
+    inv.getPlacement('bandages_a')
+  );
+  assert.deepEqual(
+    reloaded.getPlacement('canteen_x'),
+    inv.getPlacement('canteen_x')
+  );
+  assert.equal(
+    reloaded.getSnapshot().equipped.torso?.itemId,
+    inv.getSnapshot().equipped.torso?.itemId
+  );
+});
+
+test('inventory:dropRequested spawns persistent ground pickup and collectToPlacementRequested targets chosen pocket', async () => {
+  const registry = await loadAndValidateContent(fsTextFetcher, fsBinaryFetcher);
+  const profile = createDefaultCharacterProfile(registry);
+  const zona1 = registry.zones.zones.find((z) => z.id === 'zona1')!;
+  const runSave = createInitialRunSave(
+    profile,
+    'normal',
+    { death: 'last_save', itemsOnDeath: 'keep', saving: 'free' },
+    zona1
+  );
+
+  const bus = new GameEventBus();
+  const storage = new MemoryStorage();
+  const bridge = createWorldSystemsBridge(bus, runSave, registry, storage);
+  try {
+    const inv = bridge.getInventory();
+    const system = bridge.getInteractionSystem();
+    const canteenDef = registry.interactions.items.metal_canteen;
+    const jacketComp = inv
+      .getSnapshot()
+      .compartments.find((c) => c.ownerSlot === 'torso')!;
+
+    system.register({
+      id: 'crate_drop_test',
+      type: 'container',
+      x: runSave.world.x,
+      y: runSave.world.y,
+      interactionRangePx: 200,
+      label: { 'pt-BR': 'Caixa', en: 'Crate' },
+      description: { 'pt-BR': 'Caixa.', en: 'Crate.' },
+      requiresOpenToSearch: false,
+      searchable: false,
+      contents: [
+        createItemInstanceFromCatalog(canteenDef, 1, 'crate_canteen_1', {
+          discovered: true,
+        }),
+      ],
+    });
+
+    // Collect directly into chosen compartment & coordinate
+    bus.emit('interaction:collectToPlacementRequested', {
+      objectId: 'crate_drop_test',
+      itemInstanceId: 'crate_canteen_1',
+      targetCompartmentId: jacketComp.id,
+      x: 1,
+      y: 0,
+      rotated: false,
+    });
+    assert.deepEqual(inv.getPlacement('crate_canteen_1'), {
+      compartmentId: jacketComp.id,
+      x: 1,
+      y: 0,
+      rotated: false,
+    });
+
+    // Drop to world ground
+    bus.emit('inventory:dropRequested', { instanceId: 'crate_canteen_1' });
+    assert.equal(inv.getSnapshot().usedSlots, 0);
+    const dropped = system
+      .getAll()
+      .filter((obj) => obj.source === 'dropped' && obj.type === 'pickup');
+    assert.equal(dropped.length, 1);
+    assert.equal(dropped[0].state.contents[0].itemId, 'metal_canteen');
+
+    // Save and reload in fresh bridge -> dropped pickup still exists in world
+    bus.emit('save:requested', { slotIndex: 1 });
+    const reloadedRun = loadSaveSlots(storage, registry)[0].runData!;
+    assert.equal(reloadedRun.interactions?.dynamicObjects?.length, 1);
+
+    const bus2 = new GameEventBus();
+    const bridge2 = createWorldSystemsBridge(bus2, reloadedRun, registry, storage);
+    try {
+      const restoredDrop = bridge2
+        .getInteractionSystem()
+        .getAll()
+        .find((obj) => obj.source === 'dropped');
+      assert.ok(restoredDrop);
+      assert.equal(restoredDrop.state.contents[0].itemId, 'metal_canteen');
+    } finally {
+      bridge2.dispose();
+    }
+  } finally {
+    bridge.dispose();
+  }
+});
+
+test('inHand slot holds, stacks, swaps, equips, drops, counts weight, and round-trips through saves', async () => {
+  const registry = await loadAndValidateContent(fsTextFetcher, fsBinaryFetcher);
+  const profile = createDefaultCharacterProfile(registry);
+  const zona1 = registry.zones.zones.find((z) => z.id === 'zona1')!;
+  const runSave = createInitialRunSave(
+    profile,
+    'normal',
+    { death: 'last_save', itemsOnDeath: 'keep', saving: 'free' },
+    zona1
+  );
+
+  const bus = new GameEventBus();
+  const storage = new MemoryStorage();
+  const bridge = createWorldSystemsBridge(bus, runSave, registry, storage);
+  try {
+    const inv = bridge.getInventory();
+    const system = bridge.getInteractionSystem();
+    const canteenDef = registry.interactions.items.metal_canteen;
+    const bandageDef = registry.interactions.items.bandage_roll;
+    const hatDef = registry.interactions.items.wool_hat;
+
+    system.register({
+      id: 'hand_test_crate',
+      type: 'container',
+      x: runSave.world.x,
+      y: runSave.world.y,
+      interactionRangePx: 250,
+      label: { 'pt-BR': 'Caixa', en: 'Crate' },
+      description: { 'pt-BR': 'Caixa.', en: 'Crate.' },
+      requiresOpenToSearch: false,
+      searchable: false,
+      contents: [
+        createItemInstanceFromCatalog(canteenDef, 1, 'hand_canteen', {
+          discovered: true,
+        }),
+        createItemInstanceFromCatalog(hatDef, 1, 'hand_hat', {
+          discovered: true,
+        }),
+        createItemInstanceFromCatalog(bandageDef, 2, 'hand_bandage', {
+          discovered: true,
+        }),
+      ],
+    });
+
+    const baseWeight = inv.getTotalWeightKg();
+
+    // Collect directly to in_hand
+    bus.emit('interaction:collectToPlacementRequested', {
+      objectId: 'hand_test_crate',
+      itemInstanceId: 'hand_hat',
+      targetCompartmentId: 'in_hand',
+      x: 0,
+      y: 0,
+      rotated: false,
+    });
+    assert.equal(inv.getInHand()?.itemId, 'wool_hat');
+    assert.ok(Math.abs(inv.getTotalWeightKg() - (baseWeight + hatDef.weightKg)) < 1e-6);
+
+    // Equip directly from in_hand
+    bus.emit('inventory:equipHandRequested', { targetSlot: 'head' });
+    assert.equal(inv.getInHand(), null);
+    assert.equal(inv.getSnapshot().equipped.head?.itemId, 'wool_hat');
+
+    // Collect canteen to pockets, then move to hand, then deposit back from hand
+    bus.emit('interaction:collectToPlacementRequested', {
+      objectId: 'hand_test_crate',
+      itemInstanceId: 'hand_canteen',
+    });
+    bus.emit('inventory:holdRequested', { instanceId: 'hand_canteen' });
+    assert.equal(inv.getInHand()?.itemId, 'metal_canteen');
+    assert.equal(inv.getSnapshot().usedSlots, 0);
+
+    // Stow to pockets & hold bandage to swap canteen back to pockets cleanly
+    bus.emit('interaction:collectToPlacementRequested', {
+      objectId: 'hand_test_crate',
+      itemInstanceId: 'hand_bandage',
+    });
+    bus.emit('inventory:holdRequested', { instanceId: 'hand_bandage' });
+    assert.equal(inv.getInHand()?.itemId, 'bandage_roll');
+    assert.equal(inv.getSnapshot().items[0].itemId, 'metal_canteen');
+
+    // Save/load preserves inHand item
+    bus.emit('save:requested', { slotIndex: 1 });
+    const savedRun = loadSaveSlots(storage, registry)[0].runData!;
+    assert.equal(savedRun.inventory?.inHand?.itemId, 'bandage_roll');
+
+    const bus2 = new GameEventBus();
+    const bridge2 = createWorldSystemsBridge(bus2, savedRun, registry, storage);
+    try {
+      const inv2 = bridge2.getInventory();
+      assert.equal(inv2.getInHand()?.itemId, 'bandage_roll');
+      assert.equal(inv2.getInHand()?.quantity, 2);
+
+      // Stow from hand, then hold again and drop from hand
+      bus2.emit('inventory:stowHandRequested', {});
+      assert.equal(inv2.getInHand(), null);
+      assert.equal(inv2.getSnapshot().usedSlots, 2);
+
+      bus2.emit('inventory:holdRequested', { instanceId: 'hand_bandage' });
+      bus2.emit('inventory:dropRequested', { inHand: true });
+      assert.equal(inv2.getInHand(), null);
+      assert.ok(
+        bridge2
+          .getInteractionSystem()
+          .getAll()
+          .some((obj) => obj.source === 'dropped' && obj.state.contents[0]?.itemId === 'bandage_roll')
+      );
+    } finally {
+      bridge2.dispose();
+    }
+  } finally {
+    bridge.dispose();
+  }
+});
+
+

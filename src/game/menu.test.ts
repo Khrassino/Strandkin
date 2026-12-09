@@ -126,12 +126,18 @@ test('settings clamp values, persist language, and round-trip cleanly through st
     masterVolume: 200,
     filmGrain: false,
     mouseSensitivity: 1.34,
+    inventoryLayout: 'docked',
   });
   assert.equal(sanitized.language, 'en');
   assert.equal(sanitized.masterVolume, 100);
   assert.equal(sanitized.filmGrain, false);
   assert.equal(sanitized.mouseSensitivity, 1.3);
   assert.equal(sanitized.sfxVolume, DEFAULT_SETTINGS.sfxVolume);
+  assert.equal(sanitized.inventoryLayout, 'docked');
+  assert.equal(
+    sanitizeSettings({ inventoryLayout: 'invalid' as never }).inventoryLayout,
+    'classic'
+  );
 
   const mem = new Map<string, string>();
   const mockStorage = {
@@ -142,13 +148,20 @@ test('settings clamp values, persist language, and round-trip cleanly through st
   };
 
   saveSettings(
-    { ...DEFAULT_SETTINGS, language: 'en', masterVolume: 42, reducedMotion: true },
+    {
+      ...DEFAULT_SETTINGS,
+      language: 'en',
+      masterVolume: 42,
+      reducedMotion: true,
+      inventoryLayout: 'docked',
+    },
     mockStorage
   );
   const loaded = loadSettings(mockStorage);
   assert.equal(loaded.language, 'en');
   assert.equal(loaded.masterVolume, 42);
   assert.equal(loaded.reducedMotion, true);
+  assert.equal(loaded.inventoryLayout, 'docked');
 });
 
 test('save slots initialize empty and sanitize or clear entries safely', () => {

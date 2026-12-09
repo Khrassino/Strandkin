@@ -7,6 +7,7 @@ import { TestZoneScene } from './TestZoneScene';
 
 export interface WorldControllerHandle {
   setInputEnabled: (enabled: boolean) => void;
+  setInventoryOpen: (open: boolean) => void;
   getRunSave: () => GameRunSave;
   destroy: () => void;
 }
@@ -72,6 +73,9 @@ export function mountPhaserWorld(
   return {
     setInputEnabled: (enabled: boolean) => {
       scene.setInputEnabled(enabled);
+    },
+    setInventoryOpen: (open: boolean) => {
+      scene.setInventoryOpen(open);
     },
     getRunSave: () => bridge.getRunSave(),
     destroy: () => {

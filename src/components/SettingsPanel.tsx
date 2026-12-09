@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { DEFAULT_SETTINGS, GameSettings } from '../game/settings';
+import {
+  DEFAULT_SETTINGS,
+  GameSettings,
+  InventoryLayoutId,
+} from '../game/settings';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 
 interface SettingsPanelProps {
@@ -193,6 +197,38 @@ export function SettingsPanel({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 py-3.5 text-sm text-[#D6D2C9]">
+              <span>{t.inventoryLayout}</span>
+              <div
+                role="radiogroup"
+                aria-label={t.inventoryLayout}
+                className="flex border border-white/15 divide-x divide-white/15"
+              >
+                {(['classic', 'docked'] as const satisfies readonly InventoryLayoutId[]).map(
+                  (layoutId) => {
+                    const active = draft.inventoryLayout === layoutId;
+                    return (
+                      <button
+                        key={layoutId}
+                        type="button"
+                        role="radio"
+                        data-testid={`settings-inventory-layout-${layoutId}`}
+                        aria-checked={active}
+                        onClick={() => updateField('inventoryLayout', layoutId)}
+                        className={`px-3.5 py-1.5 text-xs tracking-[0.08em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[#9E3B2B]/25 text-[#F1EDE4]'
+                            : 'text-[#8E9196] hover:text-[#ECE8DF]'
+                        }`}
+                      >
+                        {t.inventoryLayoutOptions[layoutId]}
+                      </button>
+                    );
+                  }
+                )}
               </div>
             </div>
 

@@ -1127,3 +1127,125 @@ test('depositItem never exceeds maxStack and splits remaining units into valid s
   assert.ok(stacks.every((entry) => entry.quantity <= 5));
 });
 
+test('containerGridSlots masks undiscovered items without leaking identity and supports focusSearchItem', () => {
+  const system = new InteractionSystem();
+  const actor = { x: 0, y: 0, facingAngle: 0, actorId: 'player' };
+  system.register({
+    id: 'search_grid_box',
+    type: 'container',
+    x: 0,
+    y: 0,
+    interactionRangePx: 80,
+    label: { 'pt-BR': 'Caixa', en: 'Crate' },
+    description: { 'pt-BR': 'Caixa.', en: 'Crate.' },
+    searchable: true,
+    requiresOpenToSearch: true,
+    containerCols: 5,
+    containerRows: 4,
+    searchBaseDurationSec: 0.4,
+    searchPerItemMultiplier: 1,
+    contents: [
+      {
+        instanceId: 'hidden_first',
+        itemId: 'bandage_roll',
+        category: 'medical',
+        name: { 'pt-BR': 'Atadura', en: 'Bandage' },
+        description: { 'pt-BR': 'Gaze.', en: 'Gauze.' },
+        quantity: 1,
+        unitWeightKg: 0.12,
+        stackable: true,
+        gridWidth: 1,
+        gridHeight: 1,
+        discovered: false,
+        revealTimeSec: 0,
+        searchRevealSec: 1.0,
+      },
+      {
+        instanceId: 'hidden_second',
+        itemId: 'metal_canteen',
+        category: 'water',
+        name: { 'pt-BR': 'Cantil metálico', en: 'Metal canteen' },
+        description: { 'pt-BR': 'Cantil.', en: 'Canteen.' },
+        quantity: 1,
+        unitWeightKg: 0.45,
+        stackable: false,
+        gridWidth: 1,
+        gridHeight: 2,
+        discovered: false,
+        revealTimeSec: 0,
+        searchRevealSec: 1.0,
+      },
+    ],
+  });
+
+  system.performAction(actor, 'search_grid_box', 'open');
+  const beforeSnap = system.getSnapshot(actor);
+  const slotsBefore = beforeSnap.target!.containerGridSlots;
+  assert.equal(slotsBefore.length, 2);
+  for (const slot of slotsBefore) {
+    assert.equal(slot.discovered, false);
+    assert.equal('itemId' in slot, false);
+    assert.equal('name' in slot, false);
+    assert.equal('description' in slot, false);
+    assert.equal('unitWeightKg' in slot, false);
+  }
+
+  // Click second slot to prioritize its search
+  assert.equal(
+    system.focusSearchItem('search_grid_box', 'hidden_second', actor),
+    true
+  );
+  const focusedSnap = system.getSnapshot(actor);
+  assert.equal(focusedSnap.target!.activeSearchInstanceId, 'hidden_second');
+  assert.equal(focusedSnap.target!.searchStatus, 'searching');
+
+  // Tick enough time to reveal focused item (1.0s) without finishing first item (1.4s)
+  system.tickSearch(actor, 1.1, { isPaused: false });
+  const midSnap = system.getSnapshot(actor);
+  const secondSlot = midSnap.target!.containerGridSlots.find(
+    (s) => s.instanceId === 'hidden_second'
+  )!;
+  const firstSlot = midSnap.target!.containerGridSlots.find(
+    (s) => s.instanceId === 'hidden_first'
+  )!;
+  assert.equal(secondSlot.discovered, true);
+  if (secondSlot.discovered) {
+    assert.equal(secondSlot.itemId, 'metal_canteen');
+  }
+  assert.equal(firstSlot.discovered, false);
+  assert.equal(midSnap.target!.activeSearchInstanceId, 'hidden_first');
+});
+
+test('spawnDroppedPickup persists in dynamicObjects across export and restore', async () => {
+  const registry = await loadAndValidateContent(fsTextFetcher, fsBinaryFetcher);
+  const system1 = new InteractionSystem();
+  const dropped = system1.spawnDroppedPickup({
+    itemDef: registry.interactions.items.folding_knife,
+    quantity: 1,
+    x: 240,
+    y: 360,
+    angle: 0.7,
+  });
+  assert.equal(dropped.source, 'dropped');
+
+  const saved = system1.exportSaveState();
+  assert.equal(saved.dynamicObjects?.length, 1);
+
+  const system2 = new InteractionSystem();
+  system2.applySaveState(saved, registry.interactions.items);
+  const restored = system2.get(dropped.id);
+  assert.ok(restored);
+  assert.equal(restored.x, 240);
+  assert.equal(restored.y, 360);
+  assert.equal(restored.state.contents[0].itemId, 'folding_knife');
+
+  // Collecting a dropped pickup removes it cleanly without adding to removedIds
+  const actor = { x: 240, y: 360, facingAngle: 0, actorId: 'player' };
+  const outcome = system2.performAction(actor, dropped.id, 'collect');
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.objectRemoved, true);
+  assert.equal(system2.exportSaveState().dynamicObjects?.length ?? 0, 0);
+  assert.equal(system2.exportSaveState().removedObjectIds.includes(dropped.id), false);
+});
+
+

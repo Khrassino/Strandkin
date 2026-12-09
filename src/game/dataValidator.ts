@@ -334,7 +334,38 @@ export type InteractiveItemCategory =
   | 'light'
   | 'fuel'
   | 'material'
-  | 'document';
+  | 'document'
+  | 'clothing'
+  | 'equipment';
+
+export type EquipmentSlotId =
+  | 'head'
+  | 'glasses'
+  | 'scarf'
+  | 'torso'
+  | 'hands'
+  | 'legs'
+  | 'feet'
+  | 'backpack';
+
+export const EQUIPMENT_SLOT_IDS: readonly EquipmentSlotId[] = [
+  'head',
+  'glasses',
+  'scarf',
+  'torso',
+  'hands',
+  'legs',
+  'feet',
+  'backpack',
+];
+
+export interface ItemCompartmentDef {
+  id: string;
+  label: LocalizedText;
+  cols: number;
+  rows: number;
+  allowedCategories?: InteractiveItemCategory[];
+}
 
 export interface InteractionsSearchDefaultsDef {
   baseInspectSec: number;
@@ -367,6 +398,8 @@ export interface InteractiveItemCatalogDef {
   /** Optional visual grid footprint height in cells (defaults to 1). */
   gridHeight?: number;
   searchRevealSec?: number;
+  equipSlot?: EquipmentSlotId;
+  compartments?: ItemCompartmentDef[];
 }
 
 /**
@@ -380,6 +413,8 @@ export interface InventoryDataCatalog {
   maxWeightKg: number;
   /** Default maximum quantity per stack for stackable items. */
   defaultStackLimit: number;
+  /** Real starter gear equipped on fresh runs. */
+  startingEquipped?: Partial<Record<EquipmentSlotId, string>>;
 }
 
 export interface LootTableEntryDef {
@@ -411,6 +446,8 @@ export interface InteractiveObjectTemplateDef {
   fixedItemId?: string;
   fixedQuantity?: number;
   searchProfile?: ObjectTemplateSearchProfileDef;
+  containerCols?: number;
+  containerRows?: number;
 }
 
 export interface ExtraWorldObjectDef {
@@ -3073,6 +3110,8 @@ const INTERACTIVE_ITEM_CATEGORIES: readonly InteractiveItemCategory[] = [
   'fuel',
   'material',
   'document',
+  'clothing',
+  'equipment',
 ];
 
 export function validateInteractionsCatalog(
@@ -3226,6 +3265,86 @@ export function validateInteractionsCatalog(
             `${field}.searchRevealSec`,
             obj.searchRevealSec
           );
+    const equipSlot =
+      obj.equipSlot === undefined
+        ? undefined
+        : (assertNonEmptyString(
+            file,
+            `${field}.equipSlot`,
+            obj.equipSlot
+          ) as EquipmentSlotId);
+    if (equipSlot !== undefined && !EQUIPMENT_SLOT_IDS.includes(equipSlot)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.equipSlot`,
+        `Unsupported equipSlot "${equipSlot}".`
+      );
+    }
+    let compartments: ItemCompartmentDef[] | undefined;
+    if (obj.compartments !== undefined) {
+      if (!Array.isArray(obj.compartments)) {
+        throw new ContentValidationError(
+          file,
+          `${field}.compartments`,
+          'Expected an array of compartments.'
+        );
+      }
+      const seenCompIds = new Set<string>();
+      compartments = obj.compartments.map((rawComp, cIdx) => {
+        const cField = `${field}.compartments[${cIdx}]`;
+        const cObj = assertObject(file, cField, rawComp);
+        const cId = assertNonEmptyString(file, `${cField}.id`, cObj.id);
+        if (seenCompIds.has(cId)) {
+          throw new ContentValidationError(
+            file,
+            `${cField}.id`,
+            `Duplicate compartment id "${cId}".`
+          );
+        }
+        seenCompIds.add(cId);
+        const cols = assertPositiveNumber(file, `${cField}.cols`, cObj.cols);
+        const rows = assertPositiveNumber(file, `${cField}.rows`, cObj.rows);
+        if (!Number.isInteger(cols) || !Number.isInteger(rows)) {
+          throw new ContentValidationError(
+            file,
+            `${cField}.cols`,
+            'Compartment cols and rows must be positive integers.'
+          );
+        }
+        let allowedCategories: InteractiveItemCategory[] | undefined;
+        if (cObj.allowedCategories !== undefined) {
+          if (!Array.isArray(cObj.allowedCategories)) {
+            throw new ContentValidationError(
+              file,
+              `${cField}.allowedCategories`,
+              'Expected an array of item categories.'
+            );
+          }
+          allowedCategories = cObj.allowedCategories.map((cat, catIdx) => {
+            const parsed = assertNonEmptyString(
+              file,
+              `${cField}.allowedCategories[${catIdx}]`,
+              cat
+            ) as InteractiveItemCategory;
+            if (!INTERACTIVE_ITEM_CATEGORIES.includes(parsed)) {
+              throw new ContentValidationError(
+                file,
+                `${cField}.allowedCategories[${catIdx}]`,
+                `Unsupported item category "${parsed}".`
+              );
+            }
+            return parsed;
+          });
+        }
+        return {
+          id: cId,
+          label: assertLocalizedText(file, `${cField}.label`, cObj.label),
+          cols,
+          rows,
+          ...(allowedCategories ? { allowedCategories } : {}),
+        };
+      });
+    }
     items[itemId] = {
       id: itemId,
       category,
@@ -3241,6 +3360,8 @@ export function validateInteractionsCatalog(
       ...(gridWidth === undefined ? {} : { gridWidth }),
       ...(gridHeight === undefined ? {} : { gridHeight }),
       ...(searchRevealSec === undefined ? {} : { searchRevealSec }),
+      ...(equipSlot === undefined ? {} : { equipSlot }),
+      ...(compartments === undefined ? {} : { compartments }),
     };
   }
 
@@ -3407,6 +3528,29 @@ export function validateInteractionsCatalog(
       };
     }
 
+    const containerCols =
+      obj.containerCols === undefined
+        ? undefined
+        : assertPositiveNumber(file, `${field}.containerCols`, obj.containerCols);
+    if (containerCols !== undefined && !Number.isInteger(containerCols)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.containerCols`,
+        'Expected a positive integer.'
+      );
+    }
+    const containerRows =
+      obj.containerRows === undefined
+        ? undefined
+        : assertPositiveNumber(file, `${field}.containerRows`, obj.containerRows);
+    if (containerRows !== undefined && !Number.isInteger(containerRows)) {
+      throw new ContentValidationError(
+        file,
+        `${field}.containerRows`,
+        'Expected a positive integer.'
+      );
+    }
+
     objectTemplates[templateId] = {
       id: templateId,
       type,
@@ -3429,6 +3573,8 @@ export function validateInteractionsCatalog(
       ...(fixedItemId === undefined ? {} : { fixedItemId }),
       ...(fixedQuantity === undefined ? {} : { fixedQuantity }),
       ...(searchProfile === undefined ? {} : { searchProfile }),
+      ...(containerCols === undefined ? {} : { containerCols }),
+      ...(containerRows === undefined ? {} : { containerRows }),
     };
   }
 
@@ -3560,7 +3706,32 @@ export function validateInventoryCatalog(
     );
   }
 
-  return { maxSlots, maxWeightKg, defaultStackLimit };
+  let startingEquipped: Partial<Record<EquipmentSlotId, string>> | undefined;
+  if (root.startingEquipped !== undefined) {
+    const equippedRaw = assertObject(file, 'startingEquipped', root.startingEquipped);
+    startingEquipped = {};
+    for (const [slotKey, rawItemId] of Object.entries(equippedRaw)) {
+      if (!EQUIPMENT_SLOT_IDS.includes(slotKey as EquipmentSlotId)) {
+        throw new ContentValidationError(
+          file,
+          `startingEquipped.${slotKey}`,
+          `Unsupported equipment slot "${slotKey}".`
+        );
+      }
+      startingEquipped[slotKey as EquipmentSlotId] = assertNonEmptyString(
+        file,
+        `startingEquipped.${slotKey}`,
+        rawItemId
+      );
+    }
+  }
+
+  return {
+    maxSlots,
+    maxWeightKg,
+    defaultStackLimit,
+    ...(startingEquipped ? { startingEquipped } : {}),
+  };
 }
 
 

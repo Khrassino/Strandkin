@@ -4,122 +4,161 @@ export interface DetailAction {
   label: string;
   onClick: () => void;
   primary?: boolean;
+  disabled?: boolean;
 }
 
 export interface DetailContent {
-  kind: 'item' | 'equipment';
   title: string;
-  subtitle?: string;
+  categoryLabel: string;
   description: string;
-  dimensions?: { width: number; height: number };
-  weightKg?: number;
+  dimensions: { width: number; height: number };
+  unitWeightKg: number;
   totalWeightKg?: number;
   quantity?: number;
+  maxStack?: number;
+  equipSlotLabel?: string;
+  compartmentsCount?: number;
   icon: ReactNode;
   actions?: DetailAction[];
 }
 
 interface ItemDetailCardProps {
-  emptyHint: string;
-  keyboardHint: string;
-  detail: DetailContent | null;
+  detail: DetailContent;
   labels: {
     dimensions: string;
     quantity: string;
     weight: string;
     total: string;
+    category: string;
+    equipSlot: string;
+    compartments: string;
+    closeAria: string;
   };
-}
-
-function formatKg(value: number): string {
-  return value.toFixed(2);
+  testId?: string;
+  className?: string;
+  onClose?: () => void;
 }
 
 export function ItemDetailCard({
-  emptyHint,
-  keyboardHint,
   detail,
   labels,
+  testId = 'inventory-detail',
+  className,
+  onClose,
 }: ItemDetailCardProps) {
   return (
     <div
-      data-testid="inventory-detail"
-      className="border-t border-white/10 bg-[#0A0B0D]/96 px-3.5 py-2.5 sm:px-4"
+      data-testid={testId}
       aria-live="polite"
+      className={`pointer-events-auto flex w-[272px] max-w-[calc(100vw-2rem)] flex-col gap-2 border border-white/16 bg-[#090A0C]/95 p-3 text-xs text-[#E6E2D8] shadow-xl ${
+        className ?? ''
+      }`}
     >
-      {!detail ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] text-[#7D8085]">
-          <span>{emptyHint}</span>
-          <span className="font-mono-tabular uppercase tracking-[0.1em] text-[#8E9196]">
-            {keyboardHint}
-          </span>
-        </div>
-      ) : (
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center border border-white/14 bg-white/[0.04] text-[#D6D2C9]">
+      <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-white/16 bg-white/[0.04] text-[#E6E2D8]">
             {detail.icon}
           </span>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <h4 className="truncate text-[12px] font-medium text-[#F1EDE4]">
-                {detail.title}
-              </h4>
-              {detail.subtitle && (
-                <span className="text-[9px] uppercase tracking-[0.14em] text-[#8E9196]">
-                  {detail.subtitle}
-                </span>
-              )}
-            </div>
-
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono-tabular text-[9px] uppercase tracking-[0.08em] text-[#9A9E9F]">
-              {detail.dimensions && (
-                <span>
-                  {labels.dimensions} {detail.dimensions.width} ×{' '}
-                  {detail.dimensions.height}
-                </span>
-              )}
-              {detail.weightKg !== undefined && (
-                <span>
-                  {labels.weight} {formatKg(detail.weightKg)} kg
-                </span>
-              )}
-              {detail.totalWeightKg !== undefined &&
-                detail.totalWeightKg !== detail.weightKg && (
-                  <span>
-                    {labels.total} {formatKg(detail.totalWeightKg)} kg
-                  </span>
-                )}
-              {detail.quantity !== undefined && detail.quantity > 1 && (
-                <span>
-                  {labels.quantity} ×{detail.quantity}
-                </span>
-              )}
-            </div>
-
-            <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-[#B8B4AA]">
-              {detail.description}
+          <div className="min-w-0">
+            <h4 className="truncate text-[12px] font-medium text-[#F1EDE4]">
+              {detail.title}
+            </h4>
+            <p className="text-[9px] uppercase tracking-[0.12em] text-[#9A9E9F]">
+              {detail.categoryLabel}
             </p>
           </div>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            aria-label={labels.closeAria}
+            onClick={onClose}
+            className="border border-white/12 px-1.5 py-0.5 text-[10px] text-[#8E9196] hover:border-white/30 hover:text-[#E6E2D8] cursor-pointer"
+          >
+            ×
+          </button>
+        )}
+      </div>
 
-          {detail.actions && detail.actions.length > 0 && (
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-              {detail.actions.map((action) => (
-                <button
-                  key={action.label}
-                  type="button"
-                  onClick={action.onClick}
-                  className={`border px-2.5 py-1.5 text-[9px] uppercase tracking-[0.14em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
-                    action.primary
-                      ? 'border-white/38 bg-white/[0.12] text-[#F4F1EA] hover:bg-white/[0.18]'
-                      : 'border-white/16 bg-white/[0.04] text-[#D6D2C9] hover:border-white/32 hover:bg-white/[0.1]'
-                  }`}
-                >
-                  {action.label}
-                </button>
-              ))}
+      <p className="text-[11px] leading-relaxed text-[#B8B4AA]">
+        {detail.description}
+      </p>
+
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-white/10 pt-2 font-mono-tabular text-[10px]">
+        <div className="flex items-center justify-between gap-1">
+          <dt className="uppercase tracking-[0.08em] text-[#8E9196]">
+            {labels.dimensions}
+          </dt>
+          <dd className="text-[#D6D2C9]">
+            {detail.dimensions.width}×{detail.dimensions.height}
+          </dd>
+        </div>
+        <div className="flex items-center justify-between gap-1">
+          <dt className="uppercase tracking-[0.08em] text-[#8E9196]">
+            {labels.weight}
+          </dt>
+          <dd className="text-[#D6D2C9]">
+            {detail.unitWeightKg.toFixed(2)} kg
+          </dd>
+        </div>
+        {detail.quantity !== undefined && (
+          <div className="flex items-center justify-between gap-1">
+            <dt className="uppercase tracking-[0.08em] text-[#8E9196]">
+              {labels.quantity}
+            </dt>
+            <dd className="text-[#D6D2C9]">
+              {detail.quantity}
+              {detail.maxStack && detail.maxStack > 1 ? `/${detail.maxStack}` : ''}
+            </dd>
+          </div>
+        )}
+        {detail.totalWeightKg !== undefined &&
+          detail.quantity !== undefined &&
+          detail.quantity > 1 && (
+            <div className="flex items-center justify-between gap-1">
+              <dt className="uppercase tracking-[0.08em] text-[#8E9196]">
+                {labels.total}
+              </dt>
+              <dd className="text-[#D6D2C9]">
+                {detail.totalWeightKg.toFixed(2)} kg
+              </dd>
             </div>
           )}
+        {detail.equipSlotLabel && (
+          <div className="flex items-center justify-between gap-1">
+            <dt className="uppercase tracking-[0.08em] text-[#8E9196]">
+              {labels.equipSlot}
+            </dt>
+            <dd className="text-[#D6D2C9]">{detail.equipSlotLabel}</dd>
+          </div>
+        )}
+        {detail.compartmentsCount !== undefined && detail.compartmentsCount > 0 && (
+          <div className="flex items-center justify-between gap-1">
+            <dt className="uppercase tracking-[0.08em] text-[#8E9196]">
+              {labels.compartments}
+            </dt>
+            <dd className="text-[#D6D2C9]">{detail.compartmentsCount}</dd>
+          </div>
+        )}
+      </dl>
+
+      {detail.actions && detail.actions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 border-t border-white/10 pt-2">
+          {detail.actions.map((action) => (
+            <button
+              key={action.label}
+              type="button"
+              disabled={action.disabled}
+              onClick={action.onClick}
+              className={`border px-2 py-1 text-[9px] uppercase tracking-[0.12em] transition-colors duration-150 cursor-pointer disabled:opacity-40 whitespace-nowrap ${
+                action.primary
+                  ? 'border-white/38 bg-white/[0.12] text-[#F4F1EA] hover:bg-white/[0.18]'
+                  : 'border-white/16 bg-white/[0.04] text-[#D6D2C9] hover:border-white/32 hover:bg-white/[0.1]'
+              }`}
+            >
+              {action.label}
+            </button>
+          ))}
         </div>
       )}
     </div>

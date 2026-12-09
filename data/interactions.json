@@ -253,6 +253,227 @@
       "searchRevealSec": 0.95,
       "gridWidth": 2,
       "gridHeight": 1
+    },
+    "casual_jacket": {
+      "category": "clothing",
+      "equipSlot": "torso",
+      "name": {
+        "pt-BR": "Jaqueta leve",
+        "en": "Light field jacket"
+      },
+      "description": {
+        "pt-BR": "Jaqueta resistente ao vento com dois bolsos frontais fechados por botão.",
+        "en": "Wind-resistant jacket fitted with two buttoned front pockets."
+      },
+      "weightKg": 0.72,
+      "stackable": false,
+      "searchRevealSec": 1.1,
+      "gridWidth": 2,
+      "gridHeight": 2,
+      "compartments": [
+        {
+          "id": "left_pocket",
+          "label": { "pt-BR": "Bolso esquerdo", "en": "Left pocket" },
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "right_pocket",
+          "label": { "pt-BR": "Bolso direito", "en": "Right pocket" },
+          "cols": 2,
+          "rows": 2
+        }
+      ]
+    },
+    "warm_coat": {
+      "category": "clothing",
+      "equipSlot": "torso",
+      "name": {
+        "pt-BR": "Casaco térmico",
+        "en": "Insulated coat"
+      },
+      "description": {
+        "pt-BR": "Casaco forrado para clima boreal, com bolsos externos fundos e bolso interno.",
+        "en": "Lined boreal coat featuring deep outer pockets and a secure inner pocket."
+      },
+      "weightKg": 1.15,
+      "stackable": false,
+      "searchRevealSec": 1.35,
+      "gridWidth": 2,
+      "gridHeight": 3,
+      "compartments": [
+        {
+          "id": "left_pocket",
+          "label": { "pt-BR": "Bolso esquerdo", "en": "Left pocket" },
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "right_pocket",
+          "label": { "pt-BR": "Bolso direito", "en": "Right pocket" },
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "inner_pocket",
+          "label": { "pt-BR": "Bolso interno", "en": "Inner pocket" },
+          "cols": 2,
+          "rows": 1
+        }
+      ]
+    },
+    "cargo_pants": {
+      "category": "clothing",
+      "equipSlot": "legs",
+      "name": {
+        "pt-BR": "Calça cargo",
+        "en": "Cargo trousers"
+      },
+      "description": {
+        "pt-BR": "Calça de sarja reforçada com bolsos superiores e compartimentos laterais.",
+        "en": "Reinforced twill trousers with hip pockets and side cargo bellows."
+      },
+      "weightKg": 0.65,
+      "stackable": false,
+      "searchRevealSec": 1.1,
+      "gridWidth": 2,
+      "gridHeight": 2,
+      "compartments": [
+        {
+          "id": "front_left",
+          "label": { "pt-BR": "Bolso superior esq.", "en": "Left hip pocket" },
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "front_right",
+          "label": { "pt-BR": "Bolso superior dir.", "en": "Right hip pocket" },
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "cargo_left",
+          "label": { "pt-BR": "Bolso lateral esq.", "en": "Left cargo pocket" },
+          "cols": 2,
+          "rows": 2
+        },
+        {
+          "id": "cargo_right",
+          "label": { "pt-BR": "Bolso lateral dir.", "en": "Right cargo pocket" },
+          "cols": 2,
+          "rows": 2
+        }
+      ]
+    },
+    "field_backpack": {
+      "category": "equipment",
+      "equipSlot": "backpack",
+      "name": {
+        "pt-BR": "Mochila de campo",
+        "en": "Field backpack"
+      },
+      "description": {
+        "pt-BR": "Mochila de lona encerada com alças acolchoadas e amplo compartimento principal.",
+        "en": "Waxed canvas backpack with padded straps and a spacious main compartment."
+      },
+      "weightKg": 1.1,
+      "stackable": false,
+      "searchRevealSec": 1.45,
+      "gridWidth": 2,
+      "gridHeight": 3,
+      "compartments": [
+        {
+          "id": "main",
+          "label": { "pt-BR": "Compartimento principal", "en": "Main compartment" },
+          "cols": 5,
+          "rows": 4
+        }
+      ]
+    },
+    "wool_hat": {
+      "category": "clothing",
+      "equipSlot": "head",
+      "name": {
+        "pt-BR": "Gorro de lã",
+        "en": "Wool beanie"
+      },
+      "description": {
+        "pt-BR": "Gorro tricotado grosso para conter perda de calor pela cabeça.",
+        "en": "Heavy knit cap built to cut heat loss in damp boreal air."
+      },
+      "weightKg": 0.09,
+      "stackable": false,
+      "searchRevealSec": 0.85,
+      "gridWidth": 2,
+      "gridHeight": 1
+    },
+    "field_glasses": {
+      "category": "equipment",
+      "equipSlot": "glasses",
+      "name": {
+        "pt-BR": "Óculos de proteção",
+        "en": "Protective glasses"
+      },
+      "description": {
+        "pt-BR": "Armação simples com lentes claras contra vento frio e fagulhas.",
+        "en": "Simple frame with clear lenses shielding eyes from wind and ash."
+      },
+      "weightKg": 0.06,
+      "stackable": false,
+      "searchRevealSec": 0.85,
+      "gridWidth": 1,
+      "gridHeight": 1
+    },
+    "wool_scarf": {
+      "category": "clothing",
+      "equipSlot": "scarf",
+      "name": {
+        "pt-BR": "Cachecol de lã",
+        "en": "Wool scarf"
+      },
+      "description": {
+        "pt-BR": "Faixa de lã rústica para vedar a gola contra rajadas frias.",
+        "en": "Coarse wool wrap worn to seal the collar against cold gusts."
+      },
+      "weightKg": 0.12,
+      "stackable": false,
+      "searchRevealSec": 0.9,
+      "gridWidth": 2,
+      "gridHeight": 1
+    },
+    "work_gloves": {
+      "category": "clothing",
+      "equipSlot": "hands",
+      "name": {
+        "pt-BR": "Luvas de couro",
+        "en": "Leather work gloves"
+      },
+      "description": {
+        "pt-BR": "Luvas firmes para manuseio de madeira, metal frio e cordas.",
+        "en": "Sturdy utility gloves for handling timber, cold metal, and cordage."
+      },
+      "weightKg": 0.14,
+      "stackable": false,
+      "searchRevealSec": 0.95,
+      "gridWidth": 1,
+      "gridHeight": 2
+    },
+    "trail_boots": {
+      "category": "clothing",
+      "equipSlot": "feet",
+      "name": {
+        "pt-BR": "Botas de trilha",
+        "en": "Trail boots"
+      },
+      "description": {
+        "pt-BR": "Botas de cano médio com solado tratorado para solo úmido e pedras.",
+        "en": "Mid-cut boots with lugged soles suited for wet soil and stone."
+      },
+      "weightKg": 0.86,
+      "stackable": false,
+      "searchRevealSec": 1.25,
+      "gridWidth": 2,
+      "gridHeight": 2
     }
   },
   "lootTables": {
@@ -292,6 +513,18 @@
         "minQty": 1,
         "maxQty": 1,
         "chance": 0.35
+      },
+      {
+        "itemId": "wool_hat",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.35
+      },
+      {
+        "itemId": "work_gloves",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.3
       }
     ],
     "destrocos_fuselagem": [
@@ -330,6 +563,18 @@
         "minQty": 1,
         "maxQty": 1,
         "chance": 0.5
+      },
+      {
+        "itemId": "warm_coat",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.55
+      },
+      {
+        "itemId": "field_glasses",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.45
       }
     ],
     "destrocos_asa": [
@@ -356,6 +601,12 @@
         "minQty": 1,
         "maxQty": 2,
         "chance": 0.5
+      },
+      {
+        "itemId": "wool_scarf",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.45
       }
     ],
     "acampamento_pobre": [
@@ -382,6 +633,12 @@
         "minQty": 1,
         "maxQty": 1,
         "chance": 0.5
+      },
+      {
+        "itemId": "trail_boots",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 0.55
       }
     ],
     "test_crate": [
@@ -408,6 +665,12 @@
         "minQty": 1,
         "maxQty": 2,
         "chance": 0.8
+      },
+      {
+        "itemId": "work_gloves",
+        "minQty": 1,
+        "maxQty": 1,
+        "chance": 1
       }
     ],
     "vazio": []
@@ -431,6 +694,8 @@
       "initialOpen": false,
       "priority": 2,
       "visualKind": "mala_grande",
+      "containerCols": 6,
+      "containerRows": 4,
       "defaultLootTableId": "bagagem_aviao",
       "searchProfile": {
         "searchable": true,
@@ -458,6 +723,8 @@
       "initialOpen": false,
       "priority": 2,
       "visualKind": "mala_pequena",
+      "containerCols": 4,
+      "containerRows": 4,
       "defaultLootTableId": "bagagem_aviao",
       "searchProfile": {
         "searchable": true,
@@ -485,6 +752,8 @@
       "initialOpen": false,
       "priority": 3,
       "visualKind": "mochila",
+      "containerCols": 5,
+      "containerRows": 4,
       "defaultLootTableId": "bagagem_aviao",
       "searchProfile": {
         "searchable": true,
@@ -512,6 +781,8 @@
       "initialOpen": false,
       "priority": 2,
       "visualKind": "caixotes",
+      "containerCols": 6,
+      "containerRows": 4,
       "defaultLootTableId": "acampamento_pobre",
       "searchProfile": {
         "searchable": true,
@@ -539,6 +810,8 @@
       "initialOpen": false,
       "priority": 3,
       "visualKind": "supply_crate",
+      "containerCols": 6,
+      "containerRows": 4,
       "defaultLootTableId": "test_crate",
       "searchProfile": {
         "searchable": true,
@@ -566,6 +839,8 @@
       "initialOpen": true,
       "priority": 3,
       "visualKind": "fuselagem_aviao",
+      "containerCols": 6,
+      "containerRows": 5,
       "defaultLootTableId": "destrocos_fuselagem",
       "searchProfile": {
         "searchable": true,
@@ -593,6 +868,8 @@
       "initialOpen": true,
       "priority": 2,
       "visualKind": "asa_aviao",
+      "containerCols": 5,
+      "containerRows": 4,
       "defaultLootTableId": "destrocos_asa",
       "searchProfile": {
         "searchable": true,
@@ -721,6 +998,27 @@
       "visualKind": "field_compass",
       "fixedItemId": "field_compass",
       "fixedQuantity": 1
+    },
+    "field_backpack_pickup": {
+      "type": "pickup",
+      "label": {
+        "pt-BR": "Mochila de campo",
+        "en": "Field backpack"
+      },
+      "description": {
+        "pt-BR": "Mochila de lona encerada caída no solo da clareira, pronta para equipar.",
+        "en": "Waxed canvas backpack resting on the clearing soil, ready to wear."
+      },
+      "examineText": {
+        "pt-BR": "Alças inteiras e fivelas firmes; pode ampliar muito a capacidade de carga.",
+        "en": "Straps and buckles look intact; wearing it will expand your carry compartments."
+      },
+      "interactionRangePx": 88,
+      "initialOpen": false,
+      "priority": 4,
+      "visualKind": "field_backpack",
+      "fixedItemId": "field_backpack",
+      "fixedQuantity": 1
     }
   },
   "extraWorldObjects": {
@@ -740,6 +1038,13 @@
         "angle": -0.35
       },
       {
+        "id": "zona1_pickup_backpack",
+        "templateId": "field_backpack_pickup",
+        "x": 36875,
+        "y": 26945,
+        "angle": 0.28
+      },
+      {
         "id": "zona1_bag_empty_side",
         "templateId": "mala_pequena",
         "x": 36715,
@@ -755,6 +1060,13 @@
         "x": 6248,
         "y": 6144,
         "angle": 0.25
+      },
+      {
+        "id": "test_pickup_backpack",
+        "templateId": "field_backpack_pickup",
+        "x": 6090,
+        "y": 6215,
+        "angle": -0.45
       },
       {
         "id": "test_luggage_backpack",

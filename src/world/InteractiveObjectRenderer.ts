@@ -12,14 +12,9 @@ import {
 } from './FixedMapDecorRenderer';
 
 const LUGGAGE_KINDS = new Set(['mala_grande', 'mala_pequena', 'mochila']);
-const PICKUP_KINDS = new Set([
-  'metal_canteen',
-  'first_aid_pouch',
-  'field_compass',
-]);
 
 function shouldRenderSpriteForEntry(entry: InteractiveWorldVisualEntry): boolean {
-  if (entry.type === 'pickup') return PICKUP_KINDS.has(entry.visualKind);
+  if (entry.type === 'pickup') return true;
   if (LUGGAGE_KINDS.has(entry.visualKind)) return true;
   if (entry.visualKind === 'caixotes') return true;
   if (entry.visualKind === 'supply_crate') return entry.open;

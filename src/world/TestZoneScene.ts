@@ -56,6 +56,7 @@ export class TestZoneScene extends Phaser.Scene {
   };
 
   private inputEnabled = true;
+  private inventoryOpen = false;
   private currentSeason: TreeSeasonId;
   private currentX: number;
   private currentY: number;
@@ -89,6 +90,10 @@ export class TestZoneScene extends Phaser.Scene {
 
   setInputEnabled(enabled: boolean): void {
     this.inputEnabled = enabled;
+  }
+
+  setInventoryOpen(open: boolean): void {
+    this.inventoryOpen = open;
   }
 
   preload(): void {
@@ -389,37 +394,50 @@ export class TestZoneScene extends Phaser.Scene {
     this.lastFrameMs = delta;
 
     if (this.inputEnabled && this.keys) {
-      let moveX = 0;
-      let moveY = 0;
-      if (this.keys.A.isDown) moveX -= 1;
-      if (this.keys.D.isDown) moveX += 1;
-      if (this.keys.W.isDown) moveY -= 1;
-      if (this.keys.S.isDown) moveY += 1;
-
-      const pointer = this.input.activePointer;
-      const worldPt = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
-      const aimWorldX = Number.isFinite(worldPt?.x) ? worldPt.x : this.currentX;
-      const aimWorldY = Number.isFinite(worldPt?.y) ? worldPt.y : this.currentY + 80;
-
-      const movementCatalog = this.cfg.terrain.getCatalogs()?.movement;
-      const intenseEnabled = movementCatalog
-        ? isMovementModeEnabled('intenseRun', movementCatalog)
-        : true;
-
-      this.cfg.bus.emit('world:input', {
-        moveX,
-        moveY,
-        aimWorldX,
-        aimWorldY,
-        dt,
-        run: this.keys.SHIFT.isDown,
-        intense:
-          intenseEnabled && this.keys.SHIFT.isDown && this.keys.SPACE.isDown,
-      });
-
-      if (this.interactQueued || Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+      if (this.inventoryOpen) {
         this.interactQueued = false;
-        this.cfg.bus.emit('interaction:primaryRequested', {});
+        this.cfg.bus.emit('world:input', {
+          moveX: 0,
+          moveY: 0,
+          aimWorldX: this.currentX + Math.cos(this.headAngle) * 80,
+          aimWorldY: this.currentY + Math.sin(this.headAngle) * 80,
+          dt,
+          run: false,
+          intense: false,
+        });
+      } else {
+        let moveX = 0;
+        let moveY = 0;
+        if (this.keys.A.isDown) moveX -= 1;
+        if (this.keys.D.isDown) moveX += 1;
+        if (this.keys.W.isDown) moveY -= 1;
+        if (this.keys.S.isDown) moveY += 1;
+
+        const pointer = this.input.activePointer;
+        const worldPt = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+        const aimWorldX = Number.isFinite(worldPt?.x) ? worldPt.x : this.currentX;
+        const aimWorldY = Number.isFinite(worldPt?.y) ? worldPt.y : this.currentY + 80;
+
+        const movementCatalog = this.cfg.terrain.getCatalogs()?.movement;
+        const intenseEnabled = movementCatalog
+          ? isMovementModeEnabled('intenseRun', movementCatalog)
+          : true;
+
+        this.cfg.bus.emit('world:input', {
+          moveX,
+          moveY,
+          aimWorldX,
+          aimWorldY,
+          dt,
+          run: this.keys.SHIFT.isDown,
+          intense:
+            intenseEnabled && this.keys.SHIFT.isDown && this.keys.SPACE.isDown,
+        });
+
+        if (this.interactQueued || Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+          this.interactQueued = false;
+          this.cfg.bus.emit('interaction:primaryRequested', {});
+        }
       }
     }
 

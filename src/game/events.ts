@@ -3,6 +3,7 @@ import {
   ConditioningLevelId,
   ContentRegistry,
   ContentValidationErrorPayload,
+  EquipmentSlotId,
   LocalizedText,
   MovementModeId,
   PresetFlagValue,
@@ -18,6 +19,7 @@ import type {
 } from './interaction';
 import type {
   InventoryHudSnapshot,
+  InventoryMutationReason,
   InventoryRefusalReason,
 } from './inventory';
 import type { GameRunSave, SaveSlotRecord } from './saves';
@@ -145,6 +147,22 @@ export interface GameEventMap {
     objectId: string;
     instanceId: string;
     quantity: number;
+    x?: number;
+    y?: number;
+    rotated?: boolean;
+    fromHand?: boolean;
+  };
+  'interaction:collectToPlacementRequested': {
+    objectId: string;
+    itemInstanceId: string;
+    targetCompartmentId?: string;
+    x?: number;
+    y?: number;
+    rotated?: boolean;
+  };
+  'interaction:focusSearchItemRequested': {
+    objectId: string;
+    itemInstanceId: string;
   };
   'interaction:actionExecuted': InteractionOutcome;
   'interaction:itemTransferred': InventoryTransferPayload;
@@ -152,6 +170,63 @@ export interface GameEventMap {
     objects: InteractiveWorldVisualEntry[];
   };
   'inventory:stateUpdated': InventoryHudSnapshot;
+  'inventory:moveRequested': {
+    instanceId: string;
+    targetCompartmentId: string;
+    x: number;
+    y: number;
+    rotated: boolean;
+  };
+  'inventory:rotateRequested': {
+    instanceId: string;
+  };
+  'inventory:splitRequested': {
+    instanceId: string;
+    quantity: number;
+    targetCompartmentId?: string;
+    x?: number;
+    y?: number;
+    rotated?: boolean;
+  };
+  'inventory:sortCompartmentRequested': {
+    compartmentId: string;
+  };
+  'inventory:compactCompartmentRequested': {
+    compartmentId: string;
+  };
+  'inventory:equipRequested': {
+    instanceId: string;
+    targetSlot?: EquipmentSlotId;
+  };
+  'inventory:unequipRequested': {
+    slot: EquipmentSlotId;
+    targetCompartmentId?: string;
+    x?: number;
+    y?: number;
+  };
+  'inventory:holdRequested': {
+    instanceId: string;
+  };
+  'inventory:stowHandRequested': {
+    targetCompartmentId?: string;
+    x?: number;
+    y?: number;
+    rotated?: boolean;
+  };
+  'inventory:equipHandRequested': {
+    targetSlot?: EquipmentSlotId;
+  };
+  'inventory:dropRequested': {
+    instanceId?: string;
+    equipSlot?: EquipmentSlotId;
+    inHand?: boolean;
+    quantity?: number;
+  };
+  'inventory:mutationFeedback': {
+    ok: boolean;
+    action: string;
+    reason?: InventoryMutationReason;
+  };
   'inventory:transferRefused': {
     objectId: string;
     reason: InventoryRefusalReason;

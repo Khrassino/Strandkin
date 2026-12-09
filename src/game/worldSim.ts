@@ -28,7 +28,7 @@ import {
   InteractionSystem,
   populateInteractionSystemFromWorld,
 } from './interaction';
-import { CharacterInventory } from './inventory';
+import { CharacterInventory, type InventoryPlacementRecord } from './inventory';
 import {
   GameRunSave,
   SaveSlotRecord,
@@ -670,6 +670,7 @@ export function createWorldSystemsBridge(
     items: registry.interactions.items,
     saveState: currentRunSave.inventory,
   });
+  let pendingCollectPlacement: InventoryPlacementRecord | undefined;
   const interactionSystem = new InteractionSystem({
     facingTiebreakEpsilonPx:
       registry.interactions.defaults.facingTiebreakEpsilonPx,
@@ -680,7 +681,8 @@ export function createWorldSystemsBridge(
     minSearchSec: registry.interactions.defaults.search.minSearchSec,
     // The inventory owns transfer capacity and commits the accepted units;
     // the interaction system keeps the remainder in its source container.
-    resolveTransferAcceptance: (payload) => inventory.addTransfer(payload),
+    resolveTransferAcceptance: (payload) =>
+      inventory.addTransfer(payload, pendingCollectPlacement),
   });
   populateInteractionSystemFromWorld(interactionSystem, {
     zone,
@@ -699,7 +701,7 @@ export function createWorldSystemsBridge(
     const snapshot = interactionSystem.getSnapshot(buildActorContext());
     const target = snapshot.target;
     const key = target
-      ? `${target.id}|${target.open ? 1 : 0}|${target.examined ? 1 : 0}|${target.searchStatus}|${Math.floor(target.searchProgressSec * 20)}|${target.undiscoveredCount}|${Math.round(target.distancePx / 4)}|${target.contents.map((c) => `${c.instanceId}:${c.quantity}`).join(',')}|${snapshot.nearbyIds.join(',')}|${snapshot.pendingTransferCount}`
+      ? `${target.id}|${target.open ? 1 : 0}|${target.examined ? 1 : 0}|${target.searchStatus}|${Math.floor(target.searchProgressSec * 20)}|${target.activeSearchInstanceId ?? ''}|${target.undiscoveredCount}|${Math.round(target.distancePx / 4)}|${target.contents.map((c) => `${c.instanceId}:${c.quantity}`).join(',')}|${target.containerGridSlots.map((s) => `${s.instanceId}:${s.discovered ? 1 : 0}:${Math.round(s.progressRatio * 20)}:${s.gridX},${s.gridY}`).join(',')}|${snapshot.nearbyIds.join(',')}|${snapshot.pendingTransferCount}`
       : `none|${snapshot.nearbyCount}|${snapshot.pendingTransferCount}`;
     if (!force && key === lastSnapshotKey) return;
     lastSnapshotKey = key;
@@ -826,8 +828,10 @@ export function createWorldSystemsBridge(
 
   const unsubDepositRequested = bus.on(
     'interaction:depositRequested',
-    ({ objectId, instanceId, quantity }) => {
-      const record = inventory.getItem(instanceId);
+    ({ objectId, instanceId, quantity, x, y, rotated, fromHand }) => {
+      const record = fromHand
+        ? inventory.getInHand()
+        : inventory.getItem(instanceId);
       if (!record) return;
       const requested = Number.isFinite(quantity)
         ? Math.floor(quantity)
@@ -836,19 +840,317 @@ export function createWorldSystemsBridge(
       const amount = Math.min(record.quantity, requested);
       const outcome = interactionSystem.depositItem(
         objectId,
-        { ...record, quantity: amount, preferredInstanceId: instanceId },
+        { ...record, quantity: amount, preferredInstanceId: record.instanceId },
         amount,
-        buildActorContext()
+        buildActorContext(),
+        x !== undefined || y !== undefined || rotated !== undefined
+          ? { x, y, rotated }
+          : undefined
       );
       if (!outcome.ok) return;
 
-      inventory.remove(instanceId, amount);
+      if (fromHand) {
+        inventory.removeInHand(amount);
+      } else {
+        inventory.remove(instanceId, amount);
+      }
       currentRunSave = {
         ...currentRunSave,
         interactions: interactionSystem.exportSaveState(),
         inventory: inventory.exportSaveState(),
       };
       bus.emit('inventory:stateUpdated', inventory.getSnapshot());
+      emitInteractionSnapshot(true);
+    }
+  );
+
+  const unsubCollectToPlacement = bus.on(
+    'interaction:collectToPlacementRequested',
+    ({ objectId, itemInstanceId, targetCompartmentId, x, y, rotated }) => {
+      if (
+        targetCompartmentId &&
+        ((Number.isInteger(x) && Number.isInteger(y)) ||
+          targetCompartmentId === 'in_hand' ||
+          targetCompartmentId.startsWith('equip:'))
+      ) {
+        pendingCollectPlacement = {
+          compartmentId: targetCompartmentId,
+          x: Number.isInteger(x) ? x! : 0,
+          y: Number.isInteger(y) ? y! : 0,
+          rotated: Boolean(rotated),
+        };
+      } else {
+        pendingCollectPlacement = undefined;
+      }
+
+      let outcome: InteractionOutcome | null = null;
+      try {
+        outcome = interactionSystem.performAction(
+          buildActorContext(),
+          objectId,
+          'collect',
+          itemInstanceId
+        );
+      } finally {
+        pendingCollectPlacement = undefined;
+      }
+      applyOutcomeSideEffects(outcome);
+    }
+  );
+
+  const unsubFocusSearchItem = bus.on(
+    'interaction:focusSearchItemRequested',
+    ({ objectId, itemInstanceId }) => {
+      const focused = interactionSystem.focusSearchItem(
+        objectId,
+        itemInstanceId,
+        buildActorContext()
+      );
+      if (!focused) return;
+      currentRunSave = {
+        ...currentRunSave,
+        interactions: interactionSystem.exportSaveState(),
+      };
+      bus.emit('interaction:worldObjectsChanged', {
+        objects: interactionSystem.getVisualEntries(),
+      });
+      emitInteractionSnapshot(true);
+    }
+  );
+
+  const commitInventoryMutation = (
+    action: string,
+    result: ReturnType<CharacterInventory['moveOrMergeItem']>
+  ) => {
+    bus.emit('inventory:mutationFeedback', {
+      ok: result.ok,
+      action,
+      ...(result.ok ? {} : { reason: result.reason }),
+    });
+    if (!result.ok) return;
+    currentRunSave = {
+      ...currentRunSave,
+      inventory: inventory.exportSaveState(),
+    };
+    bus.emit('inventory:stateUpdated', inventory.getSnapshot());
+  };
+
+  const unsubInvMove = bus.on(
+    'inventory:moveRequested',
+    ({ instanceId, targetCompartmentId, x, y, rotated }) => {
+      commitInventoryMutation(
+        'move',
+        inventory.moveOrMergeItem(instanceId, targetCompartmentId, x, y, rotated)
+      );
+    }
+  );
+
+  const unsubInvRotate = bus.on('inventory:rotateRequested', ({ instanceId }) => {
+    commitInventoryMutation('rotate', inventory.rotateItemInGrid(instanceId));
+  });
+
+  const unsubInvSplit = bus.on(
+    'inventory:splitRequested',
+    ({ instanceId, quantity, targetCompartmentId, x, y, rotated }) => {
+      commitInventoryMutation(
+        'split',
+        inventory.splitStack(instanceId, quantity, {
+          compartmentId: targetCompartmentId,
+          x,
+          y,
+          rotated,
+        })
+      );
+    }
+  );
+
+  const unsubInvSort = bus.on(
+    'inventory:sortCompartmentRequested',
+    ({ compartmentId }) => {
+      commitInventoryMutation('sort', inventory.sortCompartment(compartmentId));
+    }
+  );
+
+  const unsubInvCompact = bus.on(
+    'inventory:compactCompartmentRequested',
+    ({ compartmentId }) => {
+      commitInventoryMutation(
+        'compact',
+        inventory.compactCompartment(compartmentId)
+      );
+    }
+  );
+
+  const unsubInvEquip = bus.on(
+    'inventory:equipRequested',
+    ({ instanceId, targetSlot }) => {
+      commitInventoryMutation(
+        'equip',
+        inventory.equipFromInventory(instanceId, targetSlot)
+      );
+    }
+  );
+
+  const unsubInvUnequip = bus.on(
+    'inventory:unequipRequested',
+    ({ slot, targetCompartmentId, x, y }) => {
+      commitInventoryMutation(
+        'unequip',
+        inventory.unequipToInventory(slot, targetCompartmentId, x, y)
+      );
+    }
+  );
+
+  const unsubInvHold = bus.on('inventory:holdRequested', ({ instanceId }) => {
+    commitInventoryMutation('hold', inventory.holdFromInventory(instanceId));
+  });
+
+  const unsubInvStowHand = bus.on(
+    'inventory:stowHandRequested',
+    ({ targetCompartmentId, x, y, rotated }) => {
+      commitInventoryMutation(
+        'stow',
+        inventory.stowInHandToInventory(targetCompartmentId, x, y, rotated)
+      );
+    }
+  );
+
+  const unsubInvEquipHand = bus.on(
+    'inventory:equipHandRequested',
+    ({ targetSlot }) => {
+      commitInventoryMutation(
+        'equip_hand',
+        inventory.equipFromInHand(targetSlot)
+      );
+    }
+  );
+
+  const unsubInvDrop = bus.on(
+    'inventory:dropRequested',
+    ({ instanceId, equipSlot, inHand, quantity }) => {
+      const actor = buildActorContext();
+      const dropOffsetPx = 28;
+      const dropX = Math.max(
+        24,
+        Math.min(zone.width - 24, actor.x + Math.cos(actor.facingAngle) * dropOffsetPx)
+      );
+      const dropY = Math.max(
+        24,
+        Math.min(zone.height - 24, actor.y + Math.sin(actor.facingAngle) * dropOffsetPx)
+      );
+
+      if (inHand) {
+        const hand = inventory.getInHand();
+        if (!hand) {
+          bus.emit('inventory:mutationFeedback', {
+            ok: false,
+            action: 'drop',
+            reason: 'not_found',
+          });
+          return;
+        }
+        const itemDef = registry.interactions.items[hand.itemId];
+        if (!itemDef) {
+          bus.emit('inventory:mutationFeedback', {
+            ok: false,
+            action: 'drop',
+            reason: 'not_found',
+          });
+          return;
+        }
+        const dropQty =
+          quantity !== undefined && Number.isFinite(quantity) && quantity >= 1
+            ? Math.min(hand.quantity, Math.floor(quantity))
+            : hand.quantity;
+        inventory.removeInHand(dropQty);
+        interactionSystem.spawnDroppedPickup({
+          itemDef,
+          quantity: dropQty,
+          x: dropX,
+          y: dropY,
+          angle: actor.facingAngle,
+        });
+      } else if (equipSlot) {
+        const snap = inventory.getSnapshot();
+        const existingGear = snap.equipped[equipSlot];
+        if (!existingGear) {
+          bus.emit('inventory:mutationFeedback', {
+            ok: false,
+            action: 'drop',
+            reason: 'not_found',
+          });
+          return;
+        }
+        const removedGear = inventory.removeEquipped(equipSlot);
+        if (!removedGear) {
+          bus.emit('inventory:mutationFeedback', {
+            ok: false,
+            action: 'drop',
+            reason: 'compartment_not_empty',
+          });
+          return;
+        }
+        const itemDef = registry.interactions.items[removedGear.itemId];
+        if (!itemDef) {
+          bus.emit('inventory:mutationFeedback', {
+            ok: false,
+            action: 'drop',
+            reason: 'not_found',
+          });
+          return;
+        }
+        interactionSystem.spawnDroppedPickup({
+          itemDef,
+          quantity: 1,
+          x: dropX,
+          y: dropY,
+          angle: actor.facingAngle,
+        });
+      } else if (instanceId) {
+        const record = inventory.getItem(instanceId);
+        if (!record) {
+          bus.emit('inventory:mutationFeedback', {
+            ok: false,
+            action: 'drop',
+            reason: 'not_found',
+          });
+          return;
+        }
+        const itemDef = registry.interactions.items[record.itemId];
+        if (!itemDef) {
+          bus.emit('inventory:mutationFeedback', {
+            ok: false,
+            action: 'drop',
+            reason: 'not_found',
+          });
+          return;
+        }
+        const dropQty =
+          quantity !== undefined && Number.isFinite(quantity) && quantity >= 1
+            ? Math.min(record.quantity, Math.floor(quantity))
+            : record.quantity;
+        inventory.remove(instanceId, dropQty);
+        interactionSystem.spawnDroppedPickup({
+          itemDef,
+          quantity: dropQty,
+          x: dropX,
+          y: dropY,
+          angle: actor.facingAngle,
+        });
+      } else {
+        return;
+      }
+
+      currentRunSave = {
+        ...currentRunSave,
+        interactions: interactionSystem.exportSaveState(),
+        inventory: inventory.exportSaveState(),
+      };
+      bus.emit('inventory:mutationFeedback', { ok: true, action: 'drop' });
+      bus.emit('inventory:stateUpdated', inventory.getSnapshot());
+      bus.emit('interaction:worldObjectsChanged', {
+        objects: interactionSystem.getVisualEntries(),
+      });
       emitInteractionSnapshot(true);
     }
   );
@@ -936,6 +1238,19 @@ export function createWorldSystemsBridge(
       unsubActionRequested();
       unsubPrimaryRequested();
       unsubDepositRequested();
+      unsubCollectToPlacement();
+      unsubFocusSearchItem();
+      unsubInvMove();
+      unsubInvRotate();
+      unsubInvSplit();
+      unsubInvSort();
+      unsubInvCompact();
+      unsubInvEquip();
+      unsubInvUnequip();
+      unsubInvHold();
+      unsubInvStowHand();
+      unsubInvEquipHand();
+      unsubInvDrop();
       unsubSeason();
       unsubCarryLoad();
       unsubConditioning();

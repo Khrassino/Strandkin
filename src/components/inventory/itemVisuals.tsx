@@ -12,6 +12,7 @@ import {
   Flame,
   Flashlight,
   Footprints,
+  Glasses,
   Hand,
   HardHat,
   Layers,
@@ -19,14 +20,18 @@ import {
   NotebookPen,
   Package,
   PocketKnife,
+  Ribbon,
+  Shield,
   Shirt,
   Soup,
   Utensils,
-  Watch,
   Wrench,
   type LucideProps,
 } from 'lucide-react';
-import type { InteractiveItemCategory } from '../../game/dataValidator';
+import type {
+  EquipmentSlotId,
+  InteractiveItemCategory,
+} from '../../game/dataValidator';
 
 const ITEM_GLYPHS: Record<string, LucideIcon> = {
   water_bottle: Droplet,
@@ -44,6 +49,15 @@ const ITEM_GLYPHS: Record<string, LucideIcon> = {
   rusted_utensils: Utensils,
   illegible_notebook: NotebookPen,
   old_map: Map,
+  casual_jacket: Shirt,
+  warm_coat: Shirt,
+  cargo_pants: Layers,
+  field_backpack: Backpack,
+  wool_hat: HardHat,
+  field_glasses: Glasses,
+  wool_scarf: Ribbon,
+  work_gloves: Hand,
+  trail_boots: Footprints,
 };
 
 const CATEGORY_GLYPHS: Record<InteractiveItemCategory, LucideIcon> = {
@@ -55,17 +69,20 @@ const CATEGORY_GLYPHS: Record<InteractiveItemCategory, LucideIcon> = {
   fuel: Flame,
   material: Layers,
   document: FileText,
+  clothing: Shirt,
+  equipment: Shield,
 };
 
-const EQUIPMENT_GLYPHS = {
+const EQUIPMENT_GLYPHS: Record<EquipmentSlotId, LucideIcon> = {
   head: HardHat,
+  glasses: Glasses,
+  scarf: Ribbon,
   torso: Shirt,
   hands: Hand,
   legs: Layers,
   feet: Footprints,
   backpack: Backpack,
-  accessory: Watch,
-} satisfies Record<string, LucideIcon>;
+};
 
 export function ItemGlyph({
   itemId,
@@ -80,7 +97,14 @@ export function ItemGlyph({
     ITEM_GLYPHS[itemId] ??
     (category ? CATEGORY_GLYPHS[category] : undefined) ??
     Package;
-  return <Icon aria-hidden="true" strokeWidth={1.5} className={className} {...rest} />;
+  return (
+    <Icon
+      aria-hidden="true"
+      strokeWidth={1.5}
+      className={className}
+      {...rest}
+    />
+  );
 }
 
 export function EquipmentGlyph({
@@ -88,8 +112,15 @@ export function EquipmentGlyph({
   className,
   ...rest
 }: {
-  slot: keyof typeof EQUIPMENT_GLYPHS;
+  slot: EquipmentSlotId;
 } & LucideProps) {
   const Icon = EQUIPMENT_GLYPHS[slot];
-  return <Icon aria-hidden="true" strokeWidth={1.5} className={className} {...rest} />;
+  return (
+    <Icon
+      aria-hidden="true"
+      strokeWidth={1.5}
+      className={className}
+      {...rest}
+    />
+  );
 }

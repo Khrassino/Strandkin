@@ -8,6 +8,11 @@ import {
   ObjectTemplateSearchProfileDef,
   ZoneDef,
 } from './dataValidator';
+import {
+  reconcileBoard,
+  type GridBoard,
+  type GridItemShape,
+} from './gridInventory';
 import type { FixedMapData } from './mapValidator';
 import { hash32, mulberry32 } from './terrain/rng';
 
@@ -72,10 +77,19 @@ export interface InteractiveItemInstance {
   quantity: number;
   unitWeightKg: number;
   stackable: boolean;
+  gridWidth?: number;
+  gridHeight?: number;
+  gridX?: number;
+  gridY?: number;
+  gridRotated?: boolean;
   /** Whether the player has already uncovered this item inside a searchable container. */
   discovered: boolean;
   /** Cumulative search time in seconds required to uncover this item inside the container. */
   revealTimeSec: number;
+  /** Elapsed search progress specifically accrued toward this item (used when focused). */
+  itemProgressSec?: number;
+  /** Individual reveal duration in seconds for per-item search focus. */
+  itemRevealDurationSec?: number;
   /** Base item reveal duration in seconds from catalog (used when computing search schedules). */
   searchRevealSec?: number;
   /** Optional future discovery condition tag (unused when undefined). */
@@ -91,6 +105,9 @@ export interface InteractiveObjectState {
   searchProgressSec: number;
   searchTotalSec: number;
   activeSearcherId: string | null;
+  activeSearchInstanceId: string | null;
+  containerCols: number;
+  containerRows: number;
   contents: InteractiveItemInstance[];
   collected: boolean;
 }
@@ -114,6 +131,7 @@ export interface InteractiveObjectDef {
     | 'map_vehicle'
     | 'zone_obstacle'
     | 'extra'
+    | 'dropped'
     | 'custom';
   state: InteractiveObjectState;
 }
@@ -196,7 +214,50 @@ export interface InteractionHudItemSnapshot {
   description: LocalizedText;
   quantity: number;
   unitWeightKg: number;
+  gridWidth: number;
+  gridHeight: number;
+  gridX: number;
+  gridY: number;
+  gridRotated: boolean;
 }
+
+export type ContainerSlotSearchState =
+  | 'discovered'
+  | 'searching'
+  | 'paused'
+  | 'queued';
+
+export type ContainerGridSlotSnapshot =
+  | {
+      instanceId: string;
+      discovered: true;
+      gridX: number;
+      gridY: number;
+      gridWidth: number;
+      gridHeight: number;
+      gridRotated: boolean;
+      searchState: 'discovered';
+      progressRatio: 1;
+      isFocused: boolean;
+      itemId: string;
+      category: InteractiveItemCategory;
+      name: LocalizedText;
+      description: LocalizedText;
+      quantity: number;
+      unitWeightKg: number;
+    }
+  | {
+      instanceId: string;
+      discovered: false;
+      gridX: number;
+      gridY: number;
+      gridWidth: number;
+      gridHeight: number;
+      gridRotated: boolean;
+      searchState: Exclude<ContainerSlotSearchState, 'discovered'>;
+      progressRatio: number;
+      isFocused: boolean;
+    };
 
 export interface InteractionHudTargetSnapshot {
   id: string;
@@ -216,9 +277,14 @@ export interface InteractionHudTargetSnapshot {
   searchProgressSec: number;
   searchTotalSec: number;
   searchProgressRatio: number;
+  activeSearchInstanceId: string | null;
   undiscoveredCount: number;
-  /** Strictly only discovered items are exposed to HUD/collect UI. */
+  containerCols: number;
+  containerRows: number;
+  /** Strictly only discovered items are exposed with metadata. */
   contents: InteractionHudItemSnapshot[];
+  /** Unified container cells (discovered with metadata, undiscovered masked). */
+  containerGridSlots: ContainerGridSlotSnapshot[];
   availableActions: InteractionActionType[];
   primaryAction: InteractionActionType | null;
 }
@@ -248,6 +314,10 @@ export interface InteractiveObjectPersistenceContentRecord {
   quantity: number;
   discovered?: boolean;
   revealTimeSec?: number;
+  itemProgressSec?: number;
+  gridX?: number;
+  gridY?: number;
+  gridRotated?: boolean;
 }
 
 export interface InteractiveObjectPersistenceRecord {
@@ -256,12 +326,23 @@ export interface InteractiveObjectPersistenceRecord {
   searchStatus?: SearchStatus;
   searchProgressSec?: number;
   searchTotalSec?: number;
+  activeSearchInstanceId?: string | null;
+  contents: InteractiveObjectPersistenceContentRecord[];
+}
+
+export interface DynamicDroppedObjectRecord {
+  id: string;
+  visualKind: string;
+  x: number;
+  y: number;
+  angle: number;
   contents: InteractiveObjectPersistenceContentRecord[];
 }
 
 export interface WorldInteractionSaveState {
   removedObjectIds: string[];
   objects: Record<string, InteractiveObjectPersistenceRecord>;
+  dynamicObjects?: DynamicDroppedObjectRecord[];
 }
 
 export type InventoryTransferRefusalReason = 'slots' | 'weight' | 'invalid';
@@ -307,6 +388,8 @@ export interface RegisterInteractiveObjectInput {
   initialOpen?: boolean;
   initialExamined?: boolean;
   contents?: InteractiveItemInstance[];
+  containerCols?: number;
+  containerRows?: number;
   searchable?: boolean;
   requiresOpenToSearch?: boolean;
   searchBaseDurationSec?: number;
@@ -319,6 +402,8 @@ const DEFAULT_BASE_INSPECT_SEC = 1.1;
 const DEFAULT_ITEM_REVEAL_SEC = 1.0;
 const DEFAULT_EMPTY_SEARCH_SEC = 1.6;
 const DEFAULT_MIN_SEARCH_SEC = 1.2;
+const DEFAULT_CONTAINER_COLS = 6;
+const DEFAULT_CONTAINER_ROWS = 4;
 
 function wrapAngleDelta(deltaRad: number): number {
   let d = deltaRad;
@@ -352,10 +437,73 @@ function cloneInteractiveObject(obj: InteractiveObjectDef): InteractiveObjectDef
       searchProgressSec: obj.state.searchProgressSec,
       searchTotalSec: obj.state.searchTotalSec,
       activeSearcherId: obj.state.activeSearcherId,
+      activeSearchInstanceId: obj.state.activeSearchInstanceId,
+      containerCols: obj.state.containerCols,
+      containerRows: obj.state.containerRows,
       collected: obj.state.collected,
       contents: obj.state.contents.map(cloneItemInstance),
     },
   };
+}
+
+function reconcileContainerContentsGrid(
+  contents: InteractiveItemInstance[],
+  cols: number,
+  rows: number
+): { cols: number; rows: number } {
+  const shapes: GridItemShape[] = contents.map((item) => ({
+    uid: item.instanceId,
+    width: Math.max(1, item.gridWidth ?? 1),
+    height: Math.max(1, item.gridHeight ?? 1),
+  }));
+
+  const initialBoard: GridBoard = {
+    cols: Math.max(1, cols),
+    rows: Math.max(1, rows),
+    placements: contents
+      .filter(
+        (item) =>
+          Number.isInteger(item.gridX) &&
+          Number.isInteger(item.gridY) &&
+          (item.gridX as number) >= 0 &&
+          (item.gridY as number) >= 0
+      )
+      .map((item) => ({
+        uid: item.instanceId,
+        x: item.gridX as number,
+        y: item.gridY as number,
+        rotated: Boolean(item.gridRotated),
+      })),
+  };
+
+  let curRows = initialBoard.rows;
+  let reconciled = reconcileBoard(initialBoard, shapes, initialBoard.cols, curRows);
+  while (reconciled.unplacedUids.length > 0 && curRows < 16) {
+    curRows += 1;
+    reconciled = reconcileBoard(
+      reconciled.board,
+      shapes,
+      initialBoard.cols,
+      curRows
+    );
+  }
+
+  const byUid = new Map(
+    reconciled.board.placements.map((placement) => [placement.uid, placement])
+  );
+  for (const item of contents) {
+    const pos = byUid.get(item.instanceId);
+    if (pos) {
+      item.gridX = pos.x;
+      item.gridY = pos.y;
+      item.gridRotated = pos.rotated;
+    } else {
+      item.gridX = 0;
+      item.gridY = 0;
+      item.gridRotated = false;
+    }
+  }
+  return { cols: reconciled.board.cols, rows: reconciled.board.rows };
 }
 
 function toHudItem(item: InteractiveItemInstance): InteractionHudItemSnapshot {
@@ -367,6 +515,11 @@ function toHudItem(item: InteractiveItemInstance): InteractionHudItemSnapshot {
     description: { ...item.description },
     quantity: item.quantity,
     unitWeightKg: item.unitWeightKg,
+    gridWidth: Math.max(1, item.gridWidth ?? 1),
+    gridHeight: Math.max(1, item.gridHeight ?? 1),
+    gridX: Math.max(0, item.gridX ?? 0),
+    gridY: Math.max(0, item.gridY ?? 0),
+    gridRotated: Boolean(item.gridRotated),
   };
 }
 
@@ -378,6 +531,9 @@ export function createItemInstanceFromCatalog(
     discovered?: boolean;
     revealTimeSec?: number;
     discoveryConditionTag?: string;
+    gridX?: number;
+    gridY?: number;
+    gridRotated?: boolean;
   }
 ): InteractiveItemInstance {
   return {
@@ -389,6 +545,13 @@ export function createItemInstanceFromCatalog(
     quantity: Math.max(1, Math.floor(quantity)),
     unitWeightKg: itemDef.weightKg,
     stackable: itemDef.stackable,
+    gridWidth: Math.max(1, itemDef.gridWidth ?? 1),
+    gridHeight: Math.max(1, itemDef.gridHeight ?? 1),
+    ...(options?.gridX !== undefined ? { gridX: options.gridX } : {}),
+    ...(options?.gridY !== undefined ? { gridY: options.gridY } : {}),
+    ...(options?.gridRotated !== undefined
+      ? { gridRotated: options.gridRotated }
+      : {}),
     discovered: options?.discovered ?? true,
     revealTimeSec: options?.revealTimeSec ?? 0,
     ...(itemDef.searchRevealSec !== undefined
@@ -461,16 +624,19 @@ function buildSearchSchedule(
   }
 
   let cursor = base;
-  const scheduled = contents.map((item) => {
+  const scheduled = contents.map((item, idx) => {
     const itemSec = Math.max(
       0.15,
       (item.searchRevealSec ?? options.defaultItemRevealSec) * perItemMult
     );
+    const segmentSec = Math.round(((idx === 0 ? base : 0) + itemSec) * 1000) / 1000;
     cursor += itemSec;
     return {
       ...cloneItemInstance(item),
       discovered: item.discovered === true && item.revealTimeSec <= 0 ? false : Boolean(item.discovered),
       revealTimeSec: Math.round(cursor * 1000) / 1000,
+      itemRevealDurationSec: segmentSec,
+      itemProgressSec: 0,
     };
   });
 
@@ -494,6 +660,7 @@ export class InteractionSystem {
   private readonly resolveTransferAcceptance?: TransferAcceptanceResolver;
   private transferSequence = 0;
   private depositSequence = 0;
+  private dropSequence = 0;
 
   constructor(config?: InteractionSystemConfig) {
     this.facingTiebreakEpsilonPx = Math.max(
@@ -562,6 +729,22 @@ export class InteractionSystem {
       }));
     }
 
+    const containerCols = Math.max(
+      1,
+      Math.floor(input.containerCols ?? DEFAULT_CONTAINER_COLS)
+    );
+    const containerRows = Math.max(
+      1,
+      Math.floor(input.containerRows ?? DEFAULT_CONTAINER_ROWS)
+    );
+    const syncedDims = isContainer
+      ? reconcileContainerContentsGrid(
+          finalContents,
+          containerCols,
+          containerRows
+        )
+      : { cols: containerCols, rows: containerRows };
+
     const initialOpen = isContainer
       ? requiresOpenToSearch
         ? Boolean(input.initialOpen)
@@ -591,6 +774,9 @@ export class InteractionSystem {
         searchProgressSec: 0,
         searchTotalSec,
         activeSearcherId: null,
+        activeSearchInstanceId: null,
+        containerCols: syncedDims.cols,
+        containerRows: syncedDims.rows,
         contents: finalContents,
         collected: false,
       },
@@ -1090,7 +1276,9 @@ export class InteractionSystem {
     if (objectRemoved) {
       obj.state.collected = true;
       this.objects.delete(obj.id);
-      this.removedIds.add(obj.id);
+      if (obj.source !== 'dropped') {
+        this.removedIds.add(obj.id);
+      }
     }
 
     return {
@@ -1103,15 +1291,15 @@ export class InteractionSystem {
   }
 
   /**
-   * Puts a stack from the character inventory back into an open container.
-   * Used by the grid inventory prototype for backpack -> recipient transfers.
-   * Capacity/weight checks are the caller's responsibility after removal.
+   * Puts a stack from the character inventory back into an open container,
+   * optionally targeting a specific grid cell inside the container.
    */
   depositItem(
     objectId: string,
     item: ContainerDepositItem,
     quantity: number,
-    actor?: InteractionActorContext
+    actor?: InteractionActorContext,
+    placementHint?: { x?: number; y?: number; rotated?: boolean }
   ): ContainerDepositOutcome {
     const obj = this.objects.get(objectId);
     if (!obj || obj.state.collected) {
@@ -1212,6 +1400,15 @@ export class InteractionSystem {
         quantity: chunkQuantity,
         unitWeightKg: item.unitWeightKg,
         stackable: item.stackable,
+        ...(chunk === 0 && Number.isInteger(placementHint?.x)
+          ? { gridX: placementHint!.x }
+          : {}),
+        ...(chunk === 0 && Number.isInteger(placementHint?.y)
+          ? { gridY: placementHint!.y }
+          : {}),
+        ...(chunk === 0 && placementHint?.rotated !== undefined
+          ? { gridRotated: placementHint.rotated }
+          : {}),
         discovered: true,
         revealTimeSec: 0,
       });
@@ -1219,7 +1416,91 @@ export class InteractionSystem {
       chunk += 1;
     }
 
+    const syncedDims = reconcileContainerContentsGrid(
+      obj.state.contents,
+      obj.state.containerCols,
+      obj.state.containerRows
+    );
+    obj.state.containerCols = syncedDims.cols;
+    obj.state.containerRows = syncedDims.rows;
+
     return { ok: true, objectId, depositedQuantity: amount };
+  }
+
+  /**
+   * Spawns a dropped ground pickup at the given world position so discarded
+   * inventory items remain physically inspectable, collectible, and saved.
+   */
+  spawnDroppedPickup(def: {
+    id?: string;
+    itemDef: InteractiveItemCatalogDef;
+    quantity: number;
+    x: number;
+    y: number;
+    angle?: number;
+  }): InteractiveObjectDef {
+    this.dropSequence += 1;
+    const baseId =
+      def.id ?? `dropped_${this.dropSequence}_${def.itemDef.id}`;
+    let id = baseId;
+    let suffix = 2;
+    while (this.objects.has(id)) {
+      id = `${baseId}~${suffix}`;
+      suffix += 1;
+    }
+    const inst = createItemInstanceFromCatalog(
+      def.itemDef,
+      def.quantity,
+      `${id}_item_0_${def.itemDef.id}`,
+      { discovered: true, revealTimeSec: 0 }
+    );
+    return this.register({
+      id,
+      type: 'pickup',
+      visualKind: def.itemDef.id,
+      x: def.x,
+      y: def.y,
+      angle: def.angle ?? 0,
+      interactionRangePx: 84,
+      priority: 4,
+      label: def.itemDef.name,
+      description: def.itemDef.description,
+      examineText: def.itemDef.description,
+      source: 'dropped',
+      contents: [inst],
+    });
+  }
+
+  /**
+   * Focuses search priority onto a specific undiscovered item inside a
+   * searchable container (starting or resuming search if appropriate).
+   */
+  focusSearchItem(
+    objectId: string,
+    itemInstanceId: string,
+    actor?: InteractionActorContext
+  ): boolean {
+    const obj = this.objects.get(objectId);
+    if (!obj || obj.state.collected || !obj.state.searchable) return false;
+    const item = obj.state.contents.find(
+      (entry) => entry.instanceId === itemInstanceId
+    );
+    if (!item || item.discovered) return false;
+    obj.state.activeSearchInstanceId = item.instanceId;
+
+    if (
+      actor &&
+      obj.state.open &&
+      (obj.state.searchStatus === 'unsearched' ||
+        obj.state.searchStatus === 'paused')
+    ) {
+      const dist = Math.hypot(obj.x - actor.x, obj.y - actor.y);
+      if (dist <= obj.interactionRangePx) {
+        obj.state.searchStatus = 'searching';
+        obj.state.activeSearcherId = actor.actorId ?? 'player';
+      }
+    }
+    return true;
   }
 
   performPrimaryAction(actor: InteractionActorContext): InteractionOutcome | null {
@@ -1310,37 +1591,114 @@ export class InteractionSystem {
 
       result.activeObjectIds.push(obj.id);
 
+      const stepDelta = dt * speedMultiplier;
       const nextProgress = Math.min(
         obj.state.searchTotalSec,
-        obj.state.searchProgressSec + dt * speedMultiplier
+        obj.state.searchProgressSec + stepDelta
       );
       if (nextProgress !== obj.state.searchProgressSec) {
         obj.state.searchProgressSec = nextProgress;
         result.changed = true;
       }
 
-      for (const item of obj.state.contents) {
-        if (item.discovered) continue;
-        if (
-          item.discoveryConditionTag &&
-          !modifiers?.unlockedConditionTags?.has(item.discoveryConditionTag)
-        ) {
-          continue;
-        }
-        if (obj.state.searchProgressSec + 1e-6 >= item.revealTimeSec) {
-          item.discovered = true;
+      // Resolve currently focused undiscovered item (user-selected or first in order)
+      const explicitTarget = obj.state.activeSearchInstanceId
+        ? obj.state.contents.find(
+            (item) =>
+              item.instanceId === obj.state.activeSearchInstanceId &&
+              !item.discovered &&
+              (!item.discoveryConditionTag ||
+                modifiers?.unlockedConditionTags?.has(item.discoveryConditionTag))
+          )
+        : undefined;
+      const activeItem =
+        explicitTarget ??
+        obj.state.contents.find(
+          (item) =>
+            !item.discovered &&
+            (!item.discoveryConditionTag ||
+              modifiers?.unlockedConditionTags?.has(item.discoveryConditionTag))
+        );
+
+      if (activeItem && !explicitTarget) {
+        obj.state.activeSearchInstanceId = activeItem.instanceId;
+      }
+
+      if (explicitTarget) {
+        // Explicit player-prioritized item accrues progress directly until revealed
+        const segDuration = Math.max(
+          0.15,
+          explicitTarget.itemRevealDurationSec ??
+            explicitTarget.searchRevealSec ??
+            this.defaultItemRevealSec
+        );
+        explicitTarget.itemProgressSec =
+          (explicitTarget.itemProgressSec ?? 0) + stepDelta;
+        if (explicitTarget.itemProgressSec + 1e-6 >= segDuration) {
+          explicitTarget.discovered = true;
+          obj.state.activeSearchInstanceId = null;
           result.revealedItems.push({
             objectId: obj.id,
-            item: toHudItem(item),
+            item: toHudItem(explicitTarget),
           });
           result.changed = true;
         }
+      } else {
+        // Sequential schedule reveals items deterministically by cumulative time
+        let prevReveal = 0;
+        for (const item of obj.state.contents) {
+          if (item.discovered) {
+            prevReveal = Math.max(prevReveal, item.revealTimeSec);
+            continue;
+          }
+          if (
+            item.discoveryConditionTag &&
+            !modifiers?.unlockedConditionTags?.has(item.discoveryConditionTag)
+          ) {
+            prevReveal = Math.max(prevReveal, item.revealTimeSec);
+            continue;
+          }
+          if (obj.state.searchProgressSec + 1e-6 >= item.revealTimeSec) {
+            item.discovered = true;
+            item.itemProgressSec =
+              item.itemRevealDurationSec ??
+              Math.max(0.15, item.revealTimeSec - prevReveal);
+            if (obj.state.activeSearchInstanceId === item.instanceId) {
+              obj.state.activeSearchInstanceId = null;
+            }
+            result.revealedItems.push({
+              objectId: obj.id,
+              item: toHudItem(item),
+            });
+            result.changed = true;
+          } else {
+            const span = Math.max(0.15, item.revealTimeSec - prevReveal);
+            item.itemRevealDurationSec = span;
+            item.itemProgressSec = Math.max(
+              item.itemProgressSec ?? 0,
+              Math.max(0, obj.state.searchProgressSec - prevReveal)
+            );
+            break;
+          }
+          prevReveal = Math.max(prevReveal, item.revealTimeSec);
+        }
+      }
+
+      if (!obj.state.activeSearchInstanceId) {
+        const nextFocus = obj.state.contents.find(
+          (item) =>
+            !item.discovered &&
+            (!item.discoveryConditionTag ||
+              modifiers?.unlockedConditionTags?.has(item.discoveryConditionTag))
+        );
+        obj.state.activeSearchInstanceId = nextFocus?.instanceId ?? null;
       }
 
       if (obj.state.searchProgressSec + 1e-6 >= obj.state.searchTotalSec) {
         obj.state.searchProgressSec = obj.state.searchTotalSec;
         obj.state.searchStatus = 'completed';
         obj.state.activeSearcherId = null;
+        obj.state.activeSearchInstanceId = null;
         for (const item of obj.state.contents) {
           if (
             !item.discovered &&
@@ -1390,6 +1748,85 @@ export class InteractionSystem {
           )
         : 0;
 
+    const focusedUndiscovered =
+      state.contents.find(
+        (item) =>
+          !item.discovered &&
+          item.instanceId === state.activeSearchInstanceId
+      ) ?? state.contents.find((item) => !item.discovered);
+
+    const activeSearchInstanceId =
+      state.searchable && state.searchStatus !== 'completed'
+        ? focusedUndiscovered?.instanceId ?? null
+        : null;
+
+    let prevBoundary = 0;
+    const containerGridSlots: ContainerGridSlotSnapshot[] = state.contents.map(
+      (item) => {
+        const gridWidth = Math.max(1, item.gridWidth ?? 1);
+        const gridHeight = Math.max(1, item.gridHeight ?? 1);
+        const gridX = Math.max(0, item.gridX ?? 0);
+        const gridY = Math.max(0, item.gridY ?? 0);
+        const gridRotated = Boolean(item.gridRotated);
+
+        if (item.discovered) {
+          prevBoundary = Math.max(prevBoundary, item.revealTimeSec);
+          return {
+            instanceId: item.instanceId,
+            discovered: true,
+            gridX,
+            gridY,
+            gridWidth,
+            gridHeight,
+            gridRotated,
+            searchState: 'discovered',
+            progressRatio: 1,
+            isFocused: false,
+            itemId: item.itemId,
+            category: item.category,
+            name: { ...item.name },
+            description: { ...item.description },
+            quantity: item.quantity,
+            unitWeightKg: item.unitWeightKg,
+          };
+        }
+
+        const isFocused = item.instanceId === activeSearchInstanceId;
+        const span = Math.max(
+          0.15,
+          item.itemRevealDurationSec ??
+            (item.revealTimeSec > prevBoundary
+              ? item.revealTimeSec - prevBoundary
+              : item.searchRevealSec ?? this.defaultItemRevealSec)
+        );
+        const elapsedOnItem =
+          item.itemProgressSec ??
+          Math.max(0, state.searchProgressSec - prevBoundary);
+        const slotRatio = Math.max(0, Math.min(1, elapsedOnItem / span));
+        prevBoundary = Math.max(prevBoundary, item.revealTimeSec);
+
+        const searchState: Exclude<ContainerSlotSearchState, 'discovered'> =
+          isFocused && state.searchStatus === 'searching'
+            ? 'searching'
+            : state.searchStatus === 'paused'
+              ? 'paused'
+              : 'queued';
+
+        return {
+          instanceId: item.instanceId,
+          discovered: false,
+          gridX,
+          gridY,
+          gridWidth,
+          gridHeight,
+          gridRotated,
+          searchState,
+          progressRatio: slotRatio,
+          isFocused,
+        };
+      }
+    );
+
     return {
       target: {
         id: target.object.id,
@@ -1409,8 +1846,12 @@ export class InteractionSystem {
         searchProgressSec: state.searchProgressSec,
         searchTotalSec: state.searchTotalSec,
         searchProgressRatio: progressRatio,
+        activeSearchInstanceId,
         undiscoveredCount,
+        containerCols: state.containerCols,
+        containerRows: state.containerRows,
         contents: discoveredContents,
+        containerGridSlots,
         availableActions: actions.map((a) => a.action),
         primaryAction: primary,
       },
@@ -1436,7 +1877,25 @@ export class InteractionSystem {
 
   exportSaveState(): WorldInteractionSaveState {
     const objects: Record<string, InteractiveObjectPersistenceRecord> = {};
+    const dynamicObjects: DynamicDroppedObjectRecord[] = [];
     for (const obj of this.objects.values()) {
+      if (obj.source === 'dropped' && !obj.state.collected) {
+        dynamicObjects.push({
+          id: obj.id,
+          visualKind: obj.visualKind,
+          x: obj.x,
+          y: obj.y,
+          angle: obj.angle,
+          contents: obj.state.contents.map((item) => ({
+            instanceId: item.instanceId,
+            itemId: item.itemId,
+            quantity: item.quantity,
+            discovered: item.discovered,
+            revealTimeSec: item.revealTimeSec,
+          })),
+        });
+        continue;
+      }
       const persistedSearchStatus: SearchStatus =
         obj.state.searchStatus === 'searching'
           ? 'paused'
@@ -1451,6 +1910,9 @@ export class InteractionSystem {
                 Math.round(obj.state.searchProgressSec * 1000) / 1000,
               searchTotalSec:
                 Math.round(obj.state.searchTotalSec * 1000) / 1000,
+              ...(obj.state.activeSearchInstanceId
+                ? { activeSearchInstanceId: obj.state.activeSearchInstanceId }
+                : {}),
             }
           : {}),
         contents: obj.state.contents.map((item) => ({
@@ -1459,12 +1921,21 @@ export class InteractionSystem {
           quantity: item.quantity,
           discovered: item.discovered,
           revealTimeSec: item.revealTimeSec,
+          ...(item.itemProgressSec !== undefined
+            ? { itemProgressSec: Math.round(item.itemProgressSec * 1000) / 1000 }
+            : {}),
+          ...(item.gridX !== undefined ? { gridX: item.gridX } : {}),
+          ...(item.gridY !== undefined ? { gridY: item.gridY } : {}),
+          ...(item.gridRotated !== undefined
+            ? { gridRotated: item.gridRotated }
+            : {}),
         })),
       };
     }
     return {
       removedObjectIds: Array.from(this.removedIds).sort(),
       objects,
+      ...(dynamicObjects.length > 0 ? { dynamicObjects } : {}),
     };
   }
 
@@ -1476,6 +1947,24 @@ export class InteractionSystem {
     for (const removedId of saveState.removedObjectIds) {
       this.objects.delete(removedId);
       this.removedIds.add(removedId);
+    }
+    if (Array.isArray(saveState.dynamicObjects)) {
+      for (const dyn of saveState.dynamicObjects) {
+        if (!dyn || this.objects.has(dyn.id) || !Array.isArray(dyn.contents)) {
+          continue;
+        }
+        const first = dyn.contents[0];
+        const itemDef = first ? itemsCatalog[first.itemId] : undefined;
+        if (!itemDef) continue;
+        this.spawnDroppedPickup({
+          id: dyn.id,
+          itemDef,
+          quantity: first.quantity,
+          x: dyn.x,
+          y: dyn.y,
+          angle: dyn.angle,
+        });
+      }
     }
     for (const [id, saved] of Object.entries(saveState.objects)) {
       const target = this.objects.get(id);
@@ -1519,6 +2008,10 @@ export class InteractionSystem {
             saved.searchProgressSec
           );
         }
+        target.state.activeSearchInstanceId =
+          typeof saved.activeSearchInstanceId === 'string'
+            ? saved.activeSearchInstanceId
+            : null;
       }
 
       let fallbackRevealCursor = DEFAULT_BASE_INSPECT_SEC;
@@ -1539,17 +2032,35 @@ export class InteractionSystem {
               ? entry.discovered
               : target.state.searchStatus === 'completed'
             : true;
-          return createItemInstanceFromCatalog(
+          const inst = createItemInstanceFromCatalog(
             itemDef,
             entry.quantity,
             entry.instanceId,
             {
               discovered,
               revealTimeSec,
+              ...(entry.gridX !== undefined ? { gridX: entry.gridX } : {}),
+              ...(entry.gridY !== undefined ? { gridY: entry.gridY } : {}),
+              ...(entry.gridRotated !== undefined
+                ? { gridRotated: entry.gridRotated }
+                : {}),
             }
           );
+          if (typeof entry.itemProgressSec === 'number') {
+            inst.itemProgressSec = entry.itemProgressSec;
+          }
+          return inst;
         })
         .filter((item): item is InteractiveItemInstance => item !== null);
+      if (target.type === 'container') {
+        const syncedDims = reconcileContainerContentsGrid(
+          target.state.contents,
+          target.state.containerCols,
+          target.state.containerRows
+        );
+        target.state.containerCols = syncedDims.cols;
+        target.state.containerRows = syncedDims.rows;
+      }
     }
   }
 
@@ -1758,6 +2269,8 @@ export function populateInteractionSystemFromWorld(
         examineText: template.examineText,
         source: 'map_luggage',
         initialOpen: template.initialOpen,
+        containerCols: template.containerCols,
+        containerRows: template.containerRows,
         ...searchConfigFromTemplate(template, interactions),
         contents: buildInitialContentsFromTemplate(interactions, template, id, {
           lootTableId: bag.loot,
@@ -1784,6 +2297,8 @@ export function populateInteractionSystemFromWorld(
         examineText: template.examineText,
         source: 'map_camp',
         initialOpen: template.initialOpen,
+        containerCols: template.containerCols,
+        containerRows: template.containerRows,
         ...searchConfigFromTemplate(template, interactions),
         contents: buildInitialContentsFromTemplate(interactions, template, id),
       });
@@ -1810,6 +2325,8 @@ export function populateInteractionSystemFromWorld(
         examineText: template.examineText,
         source: 'map_vehicle',
         initialOpen: template.initialOpen,
+        containerCols: template.containerCols,
+        containerRows: template.containerRows,
         ...searchConfigFromTemplate(template, interactions),
         contents: buildInitialContentsFromTemplate(interactions, template, id),
       });
@@ -1843,6 +2360,8 @@ export function populateInteractionSystemFromWorld(
         examineText: template.examineText,
         source: 'zone_obstacle',
         initialOpen: template.initialOpen,
+        containerCols: template.containerCols,
+        containerRows: template.containerRows,
         ...searchConfigFromTemplate(template, interactions),
         contents: buildInitialContentsFromTemplate(
           interactions,
@@ -1872,6 +2391,8 @@ export function populateInteractionSystemFromWorld(
       examineText: template.examineText,
       source: 'extra',
       initialOpen: template.initialOpen,
+      containerCols: template.containerCols,
+      containerRows: template.containerRows,
       ...searchConfigFromTemplate(template, interactions),
       contents: buildInitialContentsFromTemplate(
         interactions,

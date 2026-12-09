@@ -1,5 +1,9 @@
 {
   "maxSlots": 10,
   "maxWeightKg": 15,
-  "defaultStackLimit": 5
+  "defaultStackLimit": 5,
+  "startingEquipped": {
+    "torso": "casual_jacket",
+    "legs": "cargo_pants"
+  }
 }

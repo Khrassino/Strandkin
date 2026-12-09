@@ -4,6 +4,7 @@ import {
   autoPlaceAll,
   canPlace,
   checkPlacement,
+  compactBoard,
   createEmptyBoard,
   effectiveGridSize,
   getPlacementAtWithItems,
@@ -11,6 +12,7 @@ import {
   placeItem,
   reconcileBoard,
   rotateItem,
+  sortAndPackBoard,
   type GridBoard,
   type GridItemShape,
 } from './gridInventory';
@@ -160,3 +162,58 @@ test('reconcileBoard repairs invalid overlapping layouts', () => {
     }
   }
 });
+
+test('compactBoard packs scattered items toward top-left without overlaps', () => {
+  let board = createEmptyBoard(5, 4);
+  board = placeItem(board, ITEMS, 'compass', 4, 3, false)!;
+  board = placeItem(board, ITEMS, 'kit', 2, 1, false)!;
+  board = placeItem(board, ITEMS, 'canteen', 0, 2, false)!;
+
+  const subset = ITEMS.filter((i) =>
+    ['compass', 'kit', 'canteen'].includes(i.uid)
+  );
+  const compacted = compactBoard(board, subset);
+  assert.equal(compacted.placements.length, 3);
+  for (const p of compacted.placements) {
+    assert.ok(p.y <= 1, `expected item ${p.uid} compacted near top, got y=${p.y}`);
+  }
+  const occupied = new Set<string>();
+  for (const placement of compacted.placements) {
+    const item = subset.find((entry) => entry.uid === placement.uid)!;
+    const size = effectiveGridSize(item, placement.rotated);
+    for (let dy = 0; dy < size.height; dy += 1) {
+      for (let dx = 0; dx < size.width; dx += 1) {
+        const key = `${placement.x + dx},${placement.y + dy}`;
+        assert.equal(occupied.has(key), false, `overlap at ${key}`);
+        occupied.add(key);
+      }
+    }
+  }
+});
+
+test('sortAndPackBoard orders items deterministically and packs without overlaps', () => {
+  const board = createEmptyBoard(5, 5);
+  const sorted = sortAndPackBoard(board, ITEMS, (a, b) =>
+    a.uid.localeCompare(b.uid)
+  );
+  assert.equal(sorted.placements.length, ITEMS.length);
+  assert.equal(sorted.placements[0].uid, 'canteen');
+  assert.deepEqual(
+    { x: sorted.placements[0].x, y: sorted.placements[0].y },
+    { x: 0, y: 0 }
+  );
+
+  const occupied = new Set<string>();
+  for (const placement of sorted.placements) {
+    const item = ITEMS.find((entry) => entry.uid === placement.uid)!;
+    const size = effectiveGridSize(item, placement.rotated);
+    for (let dy = 0; dy < size.height; dy += 1) {
+      for (let dx = 0; dx < size.width; dx += 1) {
+        const key = `${placement.x + dx},${placement.y + dy}`;
+        assert.equal(occupied.has(key), false, `overlap at ${key}`);
+        occupied.add(key);
+      }
+    }
+  }
+});
+

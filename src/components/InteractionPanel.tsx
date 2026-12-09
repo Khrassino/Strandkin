@@ -1,11 +1,15 @@
+import { useMemo } from 'react';
 import { getLocalizedText } from '../game/dataValidator';
 import { GameEventBus } from '../game/events';
+import { reconcileBoard, type GridBoard, type GridItemShape } from '../game/gridInventory';
 import {
+  ContainerGridSlotSnapshot,
   InteractionActionType,
   InteractionHudSnapshot,
   InventoryTransferPayload,
 } from '../game/interaction';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
+import { GridBoardView, type GridBoardItem } from './inventory/GridBoardView';
 
 interface InteractionPanelProps {
   texts: LocaleTexts;
@@ -18,6 +22,61 @@ interface InteractionPanelProps {
 
 const WRECKAGE_VISUAL_KINDS = new Set(['fuselagem_aviao', 'asa_aviao']);
 
+function buildContainerHudGrid(
+  slots: readonly ContainerGridSlotSnapshot[],
+  cols: number,
+  rows: number
+): { board: GridBoard; discoveredItems: GridBoardItem[] } {
+  const safeCols = Math.max(4, cols);
+  const safeRows = Math.max(3, rows);
+  const allShapes: GridItemShape[] = slots.map((s) => ({
+    uid: s.instanceId,
+    width: s.gridWidth,
+    height: s.gridHeight,
+  }));
+  const initialBoard: GridBoard = {
+    cols: safeCols,
+    rows: safeRows,
+    placements: slots.map((s) => ({
+      uid: s.instanceId,
+      x: s.gridX,
+      y: s.gridY,
+      rotated: s.gridRotated,
+    })),
+  };
+  const reconciled = reconcileBoard(
+    initialBoard,
+    allShapes,
+    safeCols,
+    safeRows
+  ).board;
+
+  const discoveredItems: GridBoardItem[] = slots
+    .filter(
+      (s): s is Extract<ContainerGridSlotSnapshot, { discovered: true }> =>
+        s.discovered
+    )
+    .map((s) => ({
+      uid: s.instanceId,
+      itemId: s.itemId,
+      category: s.category,
+      name: s.name,
+      quantity: s.quantity,
+      width: s.gridWidth,
+      height: s.gridHeight,
+    }));
+  const discoveredUids = new Set(discoveredItems.map((d) => d.uid));
+
+  return {
+    board: {
+      cols: reconciled.cols,
+      rows: reconciled.rows,
+      placements: reconciled.placements.filter((p) => discoveredUids.has(p.uid)),
+    },
+    discoveredItems,
+  };
+}
+
 export function InteractionPanel({
   texts,
   locale,
@@ -27,6 +86,18 @@ export function InteractionPanel({
   bus,
 }: InteractionPanelProps) {
   const target = snapshot.target;
+
+  const containerGrid = useMemo(() => {
+    if (!target || target.type !== 'container') {
+      return null;
+    }
+    return buildContainerHudGrid(
+      target.containerGridSlots,
+      target.containerCols,
+      target.containerRows
+    );
+  }, [target]);
+
   if (!target && !feedbackTransfer) {
     return null;
   }
@@ -58,7 +129,8 @@ export function InteractionPanel({
   const isEmptyCompleted =
     Boolean(target?.searchable) &&
     target?.searchStatus === 'completed' &&
-    target.contents.length === 0;
+    target.contents.length === 0 &&
+    target.undiscoveredCount === 0;
 
   const searchStateLabel = !target?.searchable
     ? null
@@ -72,6 +144,16 @@ export function InteractionPanel({
 
   const searchPercent = target
     ? Math.round(target.searchProgressRatio * 100)
+    : 0;
+
+  const activeFocusedSlot =
+    target?.activeSearchInstanceId && target.containerGridSlots
+      ? target.containerGridSlots.find(
+          (s) => s.instanceId === target.activeSearchInstanceId
+        )
+      : undefined;
+  const focusedSlotPercent = activeFocusedSlot
+    ? Math.round(activeFocusedSlot.progressRatio * 100)
     : 0;
 
   const showSearchBlock = Boolean(
@@ -104,7 +186,7 @@ export function InteractionPanel({
 
   return (
     <div
-      className="pointer-events-auto fixed bottom-16 sm:bottom-14 left-4 sm:left-5 z-20 flex w-[calc(100vw-2rem)] sm:w-[376px] max-h-[calc(100vh-14rem)] sm:max-h-[calc(100vh-10rem)] flex-col gap-2"
+      className="pointer-events-auto fixed bottom-16 sm:bottom-14 left-4 sm:left-5 z-20 flex w-[calc(100vw-2rem)] sm:w-[376px] max-h-[calc(100vh-11rem)] flex-col gap-2"
       aria-live="polite"
     >
       {feedbackTransfer && (
@@ -195,7 +277,7 @@ export function InteractionPanel({
             <span>{(target.distancePx / ppm).toFixed(1)} m</span>
           </p>
 
-          <p className="mt-2 text-[11px] leading-relaxed text-[#B8B4AA]">
+          <p className="mt-1.5 text-[11px] leading-relaxed text-[#B8B4AA]">
             {getLocalizedText(target.description, locale)}
           </p>
 
@@ -214,7 +296,7 @@ export function InteractionPanel({
           {showSearchBlock && (
             <div
               data-testid="interaction-search-section"
-              className="mt-2.5 border-t border-white/10 pt-2"
+              className="mt-2 border-t border-white/10 pt-2"
             >
               <div className="flex items-center justify-between gap-2 font-mono-tabular text-[10px] uppercase tracking-[0.12em]">
                 <span className="text-[#A8AAB0]">
@@ -255,117 +337,94 @@ export function InteractionPanel({
                   style={{ width: `${searchPercent}%` }}
                 />
               </div>
+
+              {activeFocusedSlot && !activeFocusedSlot.discovered && (
+                <div
+                  data-testid="interaction-focused-slot-progress"
+                  className="mt-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 font-mono-tabular text-[9px] text-[#D6B36A]">
+                    <span>{ti.slotAnalyzing}</span>
+                    <span>{focusedSlotPercent}%</span>
+                  </div>
+                  <div className="mt-0.5 h-1 w-full overflow-hidden bg-white/10">
+                    <div
+                      className="h-full bg-[#D6B36A] transition-[width] duration-100"
+                      style={{ width: `${focusedSlotPercent}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {target.type === 'container' &&
             (target.open || !target.requiresOpenToSearch) && (
-              <div className="mt-2.5 flex min-h-0 flex-col border-t border-white/10 pt-2">
+              <div className="mt-2 flex min-h-0 flex-col border-t border-white/10 pt-2">
                 <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.14em] text-[#8E9196]">
                   <span>{ti.contentsHeading}</span>
-                  {target.contents.length > 0 && (
-                    <span className="font-mono-tabular text-[#C8BFA8]">
-                      {target.contents.length}
-                    </span>
-                  )}
+                  <span className="font-mono-tabular text-[#C8BFA8]">
+                    {target.contents.length}
+                    {target.undiscoveredCount > 0
+                      ? ` (+${target.undiscoveredCount} ?)`
+                      : ''}
+                  </span>
                 </div>
 
-                {target.searchable &&
-                target.searchStatus === 'unsearched' &&
-                target.contents.length === 0 ? (
-                  <p
-                    data-testid="interaction-unsearched-prompt"
-                    className="mt-1.5 text-[11px] leading-relaxed text-[#8E9196]"
-                  >
-                    {ti.unsearchedPrompt}
-                  </p>
-                ) : target.searchable &&
-                  target.searchStatus === 'completed' &&
-                  target.contents.length === 0 ? (
-                  <p
-                    data-testid="interaction-empty"
-                    className="mt-1.5 text-[11px] text-[#7D8085]"
-                  >
-                    {ti.emptyContainer}
-                  </p>
-                ) : !target.searchable && target.contents.length === 0 ? (
-                  <p
-                    data-testid="interaction-empty"
-                    className="mt-1.5 text-[11px] text-[#7D8085]"
-                  >
-                    {ti.emptyContainer}
-                  </p>
+                {target.containerGridSlots.length === 0 ? (
+                  target.searchable && target.searchStatus === 'unsearched' ? (
+                    <p
+                      data-testid="interaction-unsearched-prompt"
+                      className="mt-1.5 text-[11px] leading-relaxed text-[#8E9196]"
+                    >
+                      {ti.unsearchedPrompt}
+                    </p>
+                  ) : (
+                    <p
+                      data-testid="interaction-empty"
+                      className="mt-1.5 text-[11px] text-[#7D8085]"
+                    >
+                      {ti.emptyContainer}
+                    </p>
+                  )
                 ) : (
-                  <div className="mt-1.5 max-h-40 sm:max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
-                    {target.contents.length > 0 && (
-                      <ul
-                        data-testid="interaction-contents"
-                        className="space-y-1.5"
-                      >
-                        {target.contents.map((item) => (
-                          <li
-                            key={item.instanceId}
-                            className="flex items-center justify-between gap-2 border border-white/10 bg-[#0D0E10]/90 px-2.5 py-1.5"
-                          >
-                            <div className="min-w-0">
-                              <div className="truncate text-[11px] text-[#ECE8DF]">
-                                {getLocalizedText(item.name, locale)}{' '}
-                                <span className="font-mono-tabular text-[#C8BFA8]">
-                                  ×{item.quantity}
-                                </span>
-                              </div>
-                              <div className="font-mono-tabular text-[10px] text-[#7F8388]">
-                                {ti.categories[item.category]} ·{' '}
-                                {(item.unitWeightKg * item.quantity).toFixed(2)}{' '}
-                                kg
-                              </div>
-                            </div>
+                  containerGrid && (
+                    <div className="mt-1.5 flex flex-col items-center gap-1.5 overflow-auto">
+                      <GridBoardView
+                        boardId={`hud-${target.id}`}
+                        board={containerGrid.board}
+                        items={containerGrid.discoveredItems}
+                        maskedSlots={target.containerGridSlots}
+                        locale={locale}
+                        cellSizePx={28}
+                        ariaLabel={ti.contentsHeading}
+                        onItemClick={(uid) => {
+                          triggerAction(target.id, 'collect', uid);
+                        }}
+                        onMaskedSlotClick={(instanceId) => {
+                          bus.emit('interaction:focusSearchItemRequested', {
+                            objectId: target.id,
+                            itemInstanceId: instanceId,
+                          });
+                        }}
+                      />
 
-                            <button
-                              type="button"
-                              data-testid={`interaction-item-collect-${item.itemId}`}
-                              onClick={(event) => {
-                                event.currentTarget.blur();
-                                triggerAction(
-                                  target.id,
-                                  'collect',
-                                  item.instanceId
-                                );
-                              }}
-                              className="shrink-0 border border-white/20 bg-white/[0.06] px-2.5 py-1 text-[10px] uppercase tracking-[0.12em] text-[#F1EDE4] transition-colors duration-150 hover:border-white/40 hover:bg-white/[0.14] cursor-pointer whitespace-nowrap"
-                            >
-                              {ti.actions.collect}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    {target.searchable && target.searchStatus !== 'completed' && (
-                      <div
-                        data-testid="interaction-undiscovered-slot"
-                        className="flex items-center gap-2 border border-dashed border-white/14 bg-[#0B0C0E]/75 px-2.5 py-1.5 text-[11px] text-[#8E9196]"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="flex h-4 w-4 shrink-0 items-center justify-center border border-white/16 font-mono-tabular text-[10px] text-[#C8BFA8]"
+                      {target.undiscoveredCount > 0 && (
+                        <p
+                          data-testid="interaction-undiscovered-slot"
+                          className="w-full text-[10px] text-[#8E9196]"
                         >
-                          ?
-                        </span>
-                        <span className="truncate">
-                          {target.searchStatus === 'searching'
-                            ? ti.searchingSlotPrompt
-                            : ti.pausedSlotPrompt}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                          {ti.clickToFocusSearch}
+                        </p>
+                      )}
+                    </div>
+                  )
                 )}
               </div>
             )}
 
           {target.availableActions.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2.5">
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
               {target.availableActions.map((action) => {
                 const isPrimary = action === target.primaryAction;
                 const actionLabel = resolveActionLabel(action);

@@ -323,6 +323,7 @@ export default function App() {
         initialSlotIndex={activeRun.slotIndex}
         saveSlots={saveSlots}
         showControlHints={settings.showControlHints}
+        inventoryLayout={settings.inventoryLayout}
         bus={gameEventBus}
       />
     );
